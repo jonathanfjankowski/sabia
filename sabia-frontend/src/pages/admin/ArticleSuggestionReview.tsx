@@ -72,7 +72,7 @@ export function ArticleSuggestionReview() {
     try {
       await api.post(`/admin/article-suggestions/${id}/approve`, extraData)
       toast.success('Sugestão aprovada e artigo publicado')
-      navigate(`/article-suggestions/${id}`, { replace: true })
+      navigate('/admin/article-suggestions', { replace: true })
     } catch {
       toast.error('Erro ao aprovar')
     }
@@ -82,7 +82,7 @@ export function ArticleSuggestionReview() {
     try {
       await api.post(`/admin/article-suggestions/${id}/approve-with-edit`, data)
       toast.success('Sugestão aprovada com edição e artigo publicado')
-      navigate(`/article-suggestions/${id}`, { replace: true })
+      navigate('/admin/article-suggestions', { replace: true })
     } catch {
       toast.error('Erro ao aprovar com edição')
     }
@@ -99,7 +99,10 @@ export function ArticleSuggestionReview() {
   }
 
   const meta = STATUS_META[suggestion.status] || { label: suggestion.status, color: 'bg-muted' }
-  const suggestedByName = suggestion.suggested_by_profile?.full_name ?? 'Desconhecido'
+  const suggestedByName =
+    (typeof suggestion.suggested_by === 'object' && suggestion.suggested_by !== null
+      ? suggestion.suggested_by.full_name
+      : suggestion.suggested_by_profile?.full_name) ?? 'Desconhecido'
 
   return (
     <div className="pb-10">

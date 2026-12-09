@@ -22,8 +22,7 @@ class AppServiceProvider extends ServiceProvider
 
     private function registerRateLimiters(): void
     {
-        // Login: 5 tentativas / 15 min por IP E por conta — só por IP não
-        // impede password spraying distribuído
+        // Login: 30 tentativas por IP / 20 por conta a cada 15 min
         RateLimiter::for('login', function (Request $request) {
             $email = strtolower((string) $request->input('email'));
             $tooMany = fn () => response()->json(
@@ -32,8 +31,8 @@ class AppServiceProvider extends ServiceProvider
             );
 
             return [
-                Limit::perMinutes(15, 5)->by('login:ip:'.$request->ip())->response($tooMany),
-                Limit::perMinutes(15, 5)->by('login:email:'.$email)->response($tooMany),
+                Limit::perMinutes(15, 30)->by('login:ip:'.$request->ip())->response($tooMany),
+                Limit::perMinutes(15, 20)->by('login:email:'.$email)->response($tooMany),
             ];
         });
 

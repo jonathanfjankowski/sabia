@@ -26,21 +26,30 @@ class ArticleSuggestionController extends Controller
             ->with(['category', 'suggestedBy', 'reviewedBy', 'article'])
             ->latest();
 
-        if ($profile->isGestor()) {
-            // Gestor vê todas (com filtro opcional)
-            if ($status = $request->query('status')) {
-                $query->where('status', $status);
-            }
-        } else {
-            // Operador vê apenas suas
+        if (! $profile->isGestor()) {
+            // Operador vê apenas suas próprias sugestões
             $query->where('suggested_by', $profile->id);
+        }
+
+        if ($status = $request->query('status')) {
+            $query->where('status', $status);
+        }
+
+        if ($q = trim((string) $request->query('q', ''))) {
+            $like = '%'.str_replace(['%', '_'], ['\\%', '\\_'], $q).'%';
+            $query->where(function ($sub) use ($like) {
+                $sub->where('title', 'ilike', $like)
+                    ->orWhere('summary', 'ilike', $like)
+                    ->orWhere('content', 'ilike', $like);
+            });
         }
 
         if ($cat = $request->query('category_id')) {
             $query->where('category_id', (int) $cat);
         }
 
-        $suggestions = $query->paginate(20);
+        $perPage = max(1, min((int) $request->query('per_page', 20), 100));
+        $suggestions = $query->paginate($perPage);
 
         return response()->json($suggestions);
     }
@@ -133,7 +142,7 @@ class ArticleSuggestionController extends Controller
             return response()->json(['message' => 'Apenas gestores podem aprovar.'], 403);
         }
 
-        if ($suggestion->status !== 'pending') {
+        if (! in_array($suggestion->status, ['pending', 'rejected'], true)) {
             return response()->json(['message' => 'Sugestão já processada.'], 422);
         }
 
@@ -178,7 +187,7 @@ class ArticleSuggestionController extends Controller
             return response()->json(['message' => 'Apenas gestores podem aprovar.'], 403);
         }
 
-        if ($suggestion->status !== 'pending') {
+        if (! in_array($suggestion->status, ['pending', 'rejected'], true)) {
             return response()->json(['message' => 'Sugestão já processada.'], 422);
         }
 

@@ -1,18 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Search, Plus, Filter, ChevronRight, Clock, Eye, Edit, Trash2, AlertTriangle, CheckCircle, XCircle, Circle, MessageSquare, X, ChevronLeft, FileText } from 'lucide-react'
+import { Search, Plus, ChevronRight, Clock, Eye, Edit, CheckCircle, XCircle, Circle, MessageSquare, X, ChevronLeft, FileText } from 'lucide-react'
 import { api } from '@/lib/api'
 import type { ArticleSuggestion, Category } from '@/types'
 import { PageHeader } from '@/components/common/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
-import { Card } from '@/components/ui/card'
+import { Card, CardContent } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { EmptyState } from '@/components/common/EmptyState'
 import { formatRelativeTime, cn } from '@/lib/utils'
 import { toast } from '@/stores/toast'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useAuthStore } from '@/stores/auth'
+
+function getProfileName(value: ArticleSuggestion['suggested_by'] | ArticleSuggestion['reviewed_by']): string | null {
+  if (!value) return null
+  if (typeof value === 'object') return value.full_name ?? null
+  return null
+}
 
 const STATUS_META: Record<string, { label: string; color: string; icon: React.ReactNode }> = {
   pending: { label: 'Pendente', color: 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300', icon: <Clock className="h-3 w-3" /> },
@@ -23,6 +30,8 @@ const STATUS_META: Record<string, { label: string; color: string; icon: React.Re
 }
 
 export function ArticleSuggestions() {
+  const user = useAuthStore((s) => s.user)
+  const isGestor = user?.role === 'gestor'
   const [searchParams, setSearchParams] = useSearchParams()
   const q = searchParams.get('q') ?? ''
   const statusFilter = searchParams.get('status') ?? ''
@@ -115,18 +124,7 @@ export function ArticleSuggestions() {
     try {
       await api.post(`/article-suggestions/${id}/cancel`)
       toast.success('Sugestão cancelada')
-      setSuggestions((prev) => prev.filter((s) => s.id !== Number(id)))
-    } catch {
-      toast.error('Erro ao cancelar')
-    }
-  }
-
-  const handleDelete = async (id: string) => {
-    if (!window.confirm('Excluir permanentemente esta sugestão?')) return
-    try {
-      await api.post(`/article-suggestions/${id}/cancel`)
-      toast.success('Sugestão cancelada')
-      setSuggestions((prev) => prev.filter((s) => s.id !== Number(id)))
+      setSuggestions((prev) => prev.map((s) => (s.id === id ? { ...s, status: 'rejected' } : s)))
     } catch {
       toast.error('Erro ao cancelar')
     }
@@ -137,7 +135,7 @@ export function ArticleSuggestions() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Minhas Sugestões"
+        title={isGestor ? 'Sugestões de Artigos' : 'Minhas Sugestões'}
         actions={
           <Link to="/article-suggestions/new">
             <Button>
@@ -192,13 +190,6 @@ export function ArticleSuggestions() {
               ))}
             </SelectContent>
           </Select>
-
-          <Link to="/article-suggestions/new">
-            <Button>
-              <Plus className="h-4 w-4" />
-              Nova sugestão
-            </Button>
-          </Link>
         </div>
       </Card>
 
@@ -227,30 +218,26 @@ export function ArticleSuggestions() {
           <div className="space-y-4">
             {filteredSuggestions.map((s) => {
               const meta = STATUS_META[s.status] || { label: s.status, color: 'bg-muted', icon: <Circle className="h-3 w-3" /> }
-              const pendingActions = s.status === 'pending' ? (
-                <div>
-                  <Link to={`/article-suggestions/${s.id}/edit`} className="text-muted-foreground hover:text-primary p-1" title="Editar">
-                    <Edit className="h-4 w-4" />
-                  </Link>
-                  <Button variant="ghost" size="icon" onClick={() => handleCancel(s.id.toString())} className="text-destructive hover:text-destructive">
-                    <XCircle className="h-4 w-4" />
-                  </Button>
-                </div>
-              ) : null
+              const detailPath = isGestor ? `/admin/article-suggestions/${s.id}` : `/article-suggestions/${s.id}`
+              const authorName = getProfileName(s.suggested_by) ?? s.suggested_by_profile?.full_name
+              const reviewerName = getProfileName(s.reviewed_by)
 
               return (
                 <Card key={s.id} className="group hover:shadow-md transition-shadow">
-                  <Card.Content className="p-4">
+                  <CardContent className="p-4">
                     <div className="flex items-start justify-between gap-4">
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 mb-1">
-                          <Link to={`/article-suggestions/${s.id}`} className="font-semibold text-lg truncate hover:text-primary">
+                          <Link to={detailPath} className="font-semibold text-lg truncate hover:text-primary">
                             {s.title}
                           </Link>
                           <Badge className={cn('text-xs', meta.color)}>{meta.label}</Badge>
                         </div>
                         {s.summary && <p className="text-sm text-muted-foreground line-clamp-2 mb-2">{s.summary}</p>}
                         <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+                          {isGestor && authorName && (
+                            <span>Por {authorName}</span>
+                          )}
                           {s.category && (
                             <Badge variant="outline" className="border-0 px-0 py-0 text-[11px]" style={{ color: s.category.color }}>
                               {s.category.name}
@@ -262,36 +249,34 @@ export function ArticleSuggestions() {
                             </span>
                           </span>
                           <span>{formatRelativeTime(s.created_at)}</span>
-                          {s.reviewed_by && s.reviewed_at && (
-                            <span>Revisado por {s.reviewed_by} em {formatRelativeTime(s.reviewed_at)}</span>
+                          {reviewerName && s.reviewed_at && (
+                            <span>Revisado por {reviewerName} {formatRelativeTime(s.reviewed_at)}</span>
                           )}
                         </div>
                       </div>
 
                       <div className="flex items-center gap-2 shrink-0">
-                        <Link to={`/article-suggestions/${s.id}`} className="text-muted-foreground hover:text-primary p-1" title="Ver detalhes">
+                        <Link to={detailPath} className="text-muted-foreground hover:text-primary p-1" title={isGestor ? 'Revisar' : 'Ver detalhes'}>
                           <Eye className="h-4 w-4" />
                         </Link>
 
-                        {s.status === 'pending' && (
-                          <div>
+                        {!isGestor && s.status === 'pending' && (
+                          <div className="flex items-center gap-1">
                             <Link to={`/article-suggestions/${s.id}/edit`} className="text-muted-foreground hover:text-primary p-1" title="Editar">
                               <Edit className="h-4 w-4" />
                             </Link>
-                            <Button variant="ghost" size="icon" onClick={() => handleCancel(s.id.toString())} className="text-destructive hover:text-destructive">
+                            <Button variant="ghost" size="icon" onClick={() => handleCancel(s.id)} className="text-destructive hover:text-destructive" title="Cancelar sugestão">
                               <XCircle className="h-4 w-4" />
                             </Button>
                           </div>
                         )}
 
-                        {s.status === 'rejected' && (
-                          <Button variant="ghost" size="icon" onClick={() => handleDelete(s.id.toString())} className="text-destructive hover:text-destructive" title="Excluir">
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        )}
-
                         {s.status === 'published' && s.article_id && (
-                          <Link to={`/admin/articles/${s.article_id}/edit`} className="text-emerald-600 hover:text-emerald-700 p-1" title="Ver artigo publicado">
+                          <Link
+                            to={isGestor ? `/admin/articles/${s.article_id}/edit` : (s.article?.slug ? `/kb/${s.article.slug}` : '/kb')}
+                            className="text-emerald-600 hover:text-emerald-700 p-1"
+                            title={isGestor ? 'Editar artigo publicado' : 'Ver artigo publicado'}
+                          >
                             <FileText className="h-4 w-4" />
                           </Link>
                         )}
@@ -311,7 +296,7 @@ export function ArticleSuggestions() {
                         <p className="mt-1 text-sm text-emerald-700 dark:text-emerald-300/90">A sugestão foi convertida no artigo #{s.article_id}.</p>
                       </div>
                     )}
-                  </Card.Content>
+                  </CardContent>
                 </Card>
               )
             })}

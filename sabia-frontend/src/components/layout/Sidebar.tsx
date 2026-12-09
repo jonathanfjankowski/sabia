@@ -13,6 +13,7 @@ import {
   Settings,
   Bot,
   Type,
+  Lightbulb,
 } from 'lucide-react'
 // `MessageSquare` is still used by the main chat nav item.
 import { cn } from '@/lib/utils'
@@ -31,10 +32,12 @@ interface NavItem {
 const mainNav: NavItem[] = [
   { to: '/kb', label: 'Base de Conhecimento', icon: BookOpen, end: false },
   { to: '/chat', label: 'Chat com IA', icon: MessageSquare, end: false },
+  { to: '/article-suggestions', label: 'Minhas Sugestões', icon: Lightbulb, roles: ['operador'], end: false },
 ]
 
 const adminNav: NavItem[] = [
   { to: '/admin/articles', label: 'Artigos', icon: FileText, roles: ['gestor'] },
+  { to: '/admin/article-suggestions', label: 'Sugestões de Artigos', icon: Lightbulb, roles: ['gestor'] },
   { to: '/admin/categories', label: 'Categorias', icon: Folder, roles: ['gestor'] },
   { to: '/admin/users', label: 'Usuários', icon: Users, roles: ['gestor'] },
 ]

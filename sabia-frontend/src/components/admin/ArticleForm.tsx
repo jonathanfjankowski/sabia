@@ -273,7 +273,10 @@ export function ArticleForm({
 
   const handleCancelClick = () => {
     if (isDirty && !window.confirm('Há alterações não salvas. Deseja sair mesmo assim?')) return
-    onCancel?.()
+    if (onCancel) {
+      onCancel()
+      return
+    }
     navigate(isSuggestionMode ? '/article-suggestions' : '/admin/articles')
   }
 
@@ -339,18 +342,20 @@ export function ArticleForm({
             </Button>
 
             {isSuggestionMode ? (
-              <Button
-                size="sm"
-                onClick={() => handleSave('draft')}
-                disabled={isSubmitting || !formTitle.trim()}
-              >
-                {isSubmitting ? (
-                  <Loader2 className="h-4 w-4 animate-spin sm:mr-1.5" />
-                ) : (
-                  <Save className="h-4 w-4 sm:mr-1.5" />
-                )}
-                <span className="hidden sm:inline">Salvar rascunho</span>
-              </Button>
+              !readOnly && (
+                <Button
+                  size="sm"
+                  onClick={() => handleSave()}
+                  disabled={isSubmitting || !formTitle.trim()}
+                >
+                  {isSubmitting ? (
+                    <Loader2 className="h-4 w-4 animate-spin sm:mr-1.5" />
+                  ) : (
+                    <Send className="h-4 w-4 sm:mr-1.5" />
+                  )}
+                  <span className="hidden sm:inline">{actionButtonText ?? 'Enviar para revisão'}</span>
+                </Button>
+              )
             ) : (
               <>
                 <Button
@@ -428,6 +433,7 @@ export function ArticleForm({
                   value={content}
                   onChange={setContent}
                   editable={!(readOnly || isSubmitting)}
+                  uploadUrl={isSuggestionMode ? '/article-suggestions/upload-image' : '/admin/articles/upload-image'}
                   placeholder="Escreva o conteúdo do artigo..."
                 />
               </div>

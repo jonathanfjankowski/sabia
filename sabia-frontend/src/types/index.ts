@@ -11,21 +11,22 @@ export type LogLevel = 'info' | 'warning' | 'error' | 'critical'
 export type AiProvider = 'gemini' | 'openai' | 'anthropic'
 
 export interface ArticleSuggestion {
-  id: number
+  id: string
   title: string
   content: string
   summary?: string
   category_id: number | null
   access_level: AccessLevel
   status: 'pending' | 'approved' | 'rejected' | 'published' | 'cancelled'
-  suggested_by: string
+  suggested_by: string | { id: string; full_name: string }
   review_notes?: string
   article_id?: number
-  reviewed_by?: string
+  reviewed_by?: string | { id: string; full_name: string } | null
   reviewed_at?: string
   created_at: string
   updated_at: string
   category?: Category
+  article?: { id: number; slug: string; title: string }
   suggested_by_profile?: {
     full_name: string
   }

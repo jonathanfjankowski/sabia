@@ -16,7 +16,11 @@ class UserController extends Controller
 {
     public function index(): JsonResponse
     {
-        $users = Profile::with('user')->get();
+        $users = Profile::with('user')
+            ->get()
+            ->map(fn (Profile $p) => array_merge($p->toArray(), [
+                'email' => $p->user?->email ?? '',
+            ]));
 
         return response()->json($users);
     }
@@ -56,11 +60,12 @@ class UserController extends Controller
 
     public function update(Request $request, $id): JsonResponse
     {
-        $profile = Profile::findOrFail($id);
-        $old = $profile->toArray();
+        $profile = Profile::with('user')->findOrFail($id);
+        $old = array_merge($profile->toArray(), ['email' => $profile->user?->email]);
 
         $data = $request->validate([
             'full_name' => 'sometimes|string|max:255',
+            'email' => 'sometimes|email|max:255|unique:users,email,'.$profile->user_id,
             'role' => 'sometimes|in:gestor,operador',
             'is_active' => 'sometimes|boolean',
         ]);
@@ -69,15 +74,68 @@ class UserController extends Controller
             return response()->json(['message' => 'Você não pode desativar sua própria conta'], 422);
         }
 
-        $profile->update($data);
+        DB::transaction(function () use ($profile, $data) {
+            $profileData = Arr::only($data, ['full_name', 'role', 'is_active']);
+            if ($profileData !== []) {
+                $profile->update($profileData);
+            }
 
-        if (($data['is_active'] ?? true) === false) {
-            $profile->user?->tokens()->delete();
+            if ($profile->user) {
+                $userData = [];
+                if (array_key_exists('full_name', $data)) {
+                    $userData['name'] = $data['full_name'];
+                }
+                if (array_key_exists('email', $data)) {
+                    $userData['email'] = $data['email'];
+                }
+                if ($userData !== []) {
+                    $profile->user->update($userData);
+                }
+            }
+
+            if (($data['is_active'] ?? true) === false) {
+                $profile->user?->tokens()->delete();
+            }
+        });
+
+        $profile->refresh()->load('user');
+        $new = array_merge($profile->toArray(), ['email' => $profile->user?->email]);
+
+        AuditService::record('user.update', 'Profile', $id, $old, $new);
+
+        return response()->json($new);
+    }
+
+    public function resetPassword(Request $request, $id): JsonResponse
+    {
+        $profile = Profile::with('user')->findOrFail($id);
+
+        if (! $profile->user) {
+            return response()->json(['message' => 'Usuário associado não encontrado'], 404);
         }
 
-        AuditService::record('user.update', 'Profile', $id, $old, $profile->toArray());
+        $data = $request->validate([
+            'password' => 'required|string|min:8|max:255',
+            'revoke_tokens' => 'sometimes|boolean',
+        ]);
 
-        return response()->json($profile);
+        $revokeTokens = $data['revoke_tokens'] ?? true;
+
+        DB::transaction(function () use ($profile, $data, $revokeTokens) {
+            $profile->user->update([
+                'password' => bcrypt($data['password']),
+            ]);
+
+            if ($revokeTokens) {
+                $profile->user->tokens()->delete();
+            }
+        });
+
+        AuditService::record('user.reset_password', 'Profile', $id, null, [
+            'revoked_tokens' => $revokeTokens,
+        ]);
+
+        return response()->json(['ok' => true]);
     }
 
     public function destroy(Request $request, $id): JsonResponse

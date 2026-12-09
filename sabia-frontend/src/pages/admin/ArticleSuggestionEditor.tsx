@@ -1,30 +1,32 @@
-import { useNavigate, Link, useSearchParams, useParams } from 'react-router-dom'
+import { useNavigate, Link, useParams } from 'react-router-dom'
 import { useEffect, useState } from 'react'
 import { ArticleForm } from '@/components/admin/ArticleForm'
 import { api } from '@/lib/api'
-import type { Category } from '@/types'
+import type { ArticleSuggestion, Category } from '@/types'
 import { PageHeader } from '@/components/common/PageHeader'
 import { Button } from '@/components/ui/button'
-import { toast } from '@/stores/toast'
-import { ArrowLeft, MessageSquare } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 
 export function ArticleSuggestionEditor() {
   const { id } = useParams<{ id?: string }>()
-  const [searchParams] = useSearchParams()
   const navigate = useNavigate()
-  const isEditing = Boolean(id)
 
   const [categories, setCategories] = useState<Category[]>([])
-  const [loading, setLoading] = useState(true)
+  const [suggestion, setSuggestion] = useState<ArticleSuggestion | null>(null)
+  const [loading, setLoading] = useState(Boolean(id))
 
   useEffect(() => {
     api.get<Category[]>('/categories').then(setCategories).catch(() => {})
 
     if (id) {
-      // Apenas para validar se a sugestão existe
-      api.get(`/article-suggestions/${id}`).catch(() => {})
+      api
+        .get<ArticleSuggestion>(`/article-suggestions/${id}`)
+        .then(setSuggestion)
+        .catch(() => {})
+        .finally(() => setLoading(false))
+    } else {
+      setLoading(false)
     }
-    setLoading(false)
   }, [id])
 
   if (loading) {
@@ -36,14 +38,16 @@ export function ArticleSuggestionEditor() {
     )
   }
 
-  const handleSaved = (suggestionId: string) => {
-    navigate(`/article-suggestions/${suggestionId}`, { replace: true })
+  const handleSaved = () => {
+    navigate('/article-suggestions', { replace: true })
   }
+
+  const isReadOnly = Boolean(id && suggestion && suggestion.status !== 'pending')
 
   return (
     <div className="pb-10">
       <PageHeader
-        title={id ? 'Editar sugestão' : 'Nova sugestão'}
+        title={isReadOnly ? 'Detalhes da sugestão' : id ? 'Editar sugestão' : 'Nova sugestão'}
         actions={
           <Link to="/article-suggestions">
             <Button variant="outline" size="sm">
@@ -58,6 +62,7 @@ export function ArticleSuggestionEditor() {
         mode={id ? 'suggestion-edit' : 'suggestion-create'}
         id={id}
         categories={categories}
+        readOnly={isReadOnly}
         onSaved={handleSaved}
         showPublishButton={false}
         actionButtonText="Enviar para revisão"

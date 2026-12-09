@@ -79,6 +79,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
             // Article Suggestions (operador + gestor)
             Route::get('/article-suggestions', [ArticleSuggestionController::class, 'index']);
             Route::post('/article-suggestions', [ArticleSuggestionController::class, 'store']);
+            Route::post('/article-suggestions/upload-image', [ArticleController::class, 'uploadImage'])->middleware('throttle:upload');
             Route::get('/article-suggestions/{id}', [ArticleSuggestionController::class, 'show']);
             Route::put('/article-suggestions/{id}', [ArticleSuggestionController::class, 'update']);
             Route::post('/article-suggestions/{id}/cancel', [ArticleSuggestionController::class, 'cancel']);
@@ -90,6 +91,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
             Route::get('/users', [UserController::class, 'index']);
             Route::post('/users', [UserController::class, 'store']);
             Route::put('/users/{id}', [UserController::class, 'update']);
+            Route::post('/users/{id}/reset-password', [UserController::class, 'resetPassword']);
             Route::delete('/users/{id}', [UserController::class, 'destroy']);
 
             // Articles (all statuses: gestor CRUD)

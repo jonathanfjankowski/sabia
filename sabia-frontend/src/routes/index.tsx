@@ -205,6 +205,7 @@ export const router = createBrowserRouter([
       { path: '/article-suggestions/new', element: <SuspenseBoundary><ArticleSuggestionEditor /></SuspenseBoundary> },
       { path: '/article-suggestions/:id', element: <SuspenseBoundary><ArticleSuggestionEditor /></SuspenseBoundary> },
       { path: '/article-suggestions/:id/edit', element: <SuspenseBoundary><ArticleSuggestionEditor /></SuspenseBoundary> },
+      { path: '/admin/article-suggestions', element: <Protected role="gestor"><SuspenseBoundary><ArticleSuggestions /></SuspenseBoundary></Protected> },
       { path: '/admin/article-suggestions/:id', element: <Protected role="gestor"><SuspenseBoundary><ArticleSuggestionReview /></SuspenseBoundary></Protected> },
     ],
   },

@@ -181,6 +181,7 @@ const slashCommands: {
 // ── Helpers ────────────────────────────────────────────────────────────────
 
 let activeEditor: Editor | null = null
+let activeUploadUrl = '/admin/articles/upload-image'
 let openArticlePicker: (() => void) | null = null
 
 async function uploadImageFile(file: File): Promise<string | null> {
@@ -188,7 +189,7 @@ async function uploadImageFile(file: File): Promise<string | null> {
   const form = new FormData()
   form.append('image', file)
   try {
-    const res = await api.raw('/admin/articles/upload-image', { method: 'POST', body: form })
+    const res = await api.raw(activeUploadUrl, { method: 'POST', body: form })
     if (!res.ok) {
       toast.error('Falha no upload da imagem')
       return null
@@ -212,7 +213,7 @@ function pickImageFile() {
     const form = new FormData()
     form.append('image', file)
     try {
-      const res = await api.raw('/admin/articles/upload-image', { method: 'POST', body: form })
+      const res = await api.raw(activeUploadUrl, { method: 'POST', body: form })
       if (!res.ok) {
         toast.error('Falha no upload da imagem')
         return
@@ -237,6 +238,7 @@ interface TipTapEditorProps {
   editable?: boolean
   className?: string
   minHeight?: number
+  uploadUrl?: string
 }
 
 export function TipTapEditor({
@@ -246,6 +248,7 @@ export function TipTapEditor({
   editable = true,
   className,
   minHeight = 280,
+  uploadUrl = '/admin/articles/upload-image',
 }: TipTapEditorProps) {
   const lastEmitted = useRef<string>(value)
   const editor = useEditor({
@@ -334,10 +337,11 @@ export function TipTapEditor({
 
   useEffect(() => {
     activeEditor = editor
+    activeUploadUrl = uploadUrl
     return () => {
       if (activeEditor === editor) activeEditor = null
     }
-  }, [editor])
+  }, [editor, uploadUrl])
 
   // Sincroniza alterações de valor externo
   useEffect(() => {

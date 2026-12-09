@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Plus, Users as UsersIcon, MoreVertical, Shield, UserCog, Trash2, Mail } from 'lucide-react'
+import { Plus, MoreVertical, Shield, UserCog, Mail, KeyRound, Copy, RefreshCw } from 'lucide-react'
 import { api } from '@/lib/api'
 import type { Profile, Role } from '@/types'
 import { PageHeader } from '@/components/common/PageHeader'
@@ -42,15 +42,19 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { toast } from '@/stores/toast'
 import { initials, formatDateTime } from '@/lib/utils'
 import { useApiError } from '@/hooks/useApiError'
-import { useNavigate } from 'react-router-dom'
+
+function getUserEmail(u: Profile | null | undefined): string {
+  if (!u) return ''
+  return u.email || (u as Profile & { user?: { email?: string } }).user?.email || ''
+}
 
 export function Users() {
   const [users, setUsers] = useState<Profile[]>([])
   const [loading, setLoading] = useState(true)
   const [editing, setEditing] = useState<Profile | null>(null)
+  const [resetting, setResetting] = useState<Profile | null>(null)
   const [creating, setCreating] = useState(false)
   const { handleError } = useApiError()
-  const navigate = useNavigate()
 
   const load = () => {
     setLoading(true)
@@ -114,7 +118,7 @@ export function Users() {
                       </Avatar>
                       <div>
                         <div className="font-medium">{u.full_name}</div>
-                        <div className="text-xs text-muted-foreground">{u.email}</div>
+                        <div className="text-xs text-muted-foreground">{getUserEmail(u)}</div>
                       </div>
                     </div>
                   </TableCell>
@@ -150,6 +154,9 @@ export function Users() {
                         <DropdownMenuItem onClick={() => setEditing(u)}>
                           <UserCog className="mr-2 h-4 w-4" /> Editar
                         </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => setResetting(u)}>
+                          <KeyRound className="mr-2 h-4 w-4" /> Redefinir senha
+                        </DropdownMenuItem>
                         <DropdownMenuItem
                           onClick={() => toggleActive(u)}
                           className={u.is_active ? 'text-destructive focus:text-destructive' : ''}
@@ -184,6 +191,12 @@ export function Users() {
           load()
         }}
       />
+      <ResetPasswordDialog
+        open={Boolean(resetting)}
+        onOpenChange={(o) => !o && setResetting(null)}
+        user={resetting}
+        onSaved={() => setResetting(null)}
+      />
     </div>
   )
 }
@@ -209,8 +222,8 @@ function UserDialog({
 
   useEffect(() => {
     if (user) {
-      setFullName(user.full_name)
-      setEmail(user.email)
+      setFullName(user.full_name ?? '')
+      setEmail(getUserEmail(user))
       setRole(user.role)
       setIsActive(user.is_active)
     } else {
@@ -329,6 +342,148 @@ function UserDialog({
           </Button>
           <Button onClick={handleSave} disabled={saving}>
             Salvar
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function generateRandomPassword(length = 12): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%'
+  const array = new Uint32Array(length)
+  crypto.getRandomValues(array)
+  return Array.from(array, (n) => chars[n % chars.length]).join('')
+}
+
+function ResetPasswordDialog({
+  open,
+  onOpenChange,
+  user,
+  onSaved,
+}: {
+  open: boolean
+  onOpenChange: (o: boolean) => void
+  user: Profile | null
+  onSaved: () => void
+}) {
+  const [password, setPassword] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [revokeTokens, setRevokeTokens] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const { handleError } = useApiError()
+
+  useEffect(() => {
+    if (open) {
+      setPassword('')
+      setConfirm('')
+      setRevokeTokens(true)
+    }
+  }, [open, user])
+
+  const handleGenerate = () => {
+    const generated = generateRandomPassword()
+    setPassword(generated)
+    setConfirm(generated)
+  }
+
+  const handleCopy = async () => {
+    if (!password) return
+    try {
+      await navigator.clipboard.writeText(password)
+      toast.success('Senha copiada')
+    } catch {
+      toast.error('Não foi possível copiar a senha')
+    }
+  }
+
+  const handleReset = async () => {
+    if (!user) return
+    if (password.length < 8) {
+      toast.warning('A senha deve ter no mínimo 8 caracteres')
+      return
+    }
+    if (password !== confirm) {
+      toast.warning('As senhas não conferem')
+      return
+    }
+    setSaving(true)
+    try {
+      await api.post(`/admin/users/${user.id}/reset-password`, {
+        password,
+        revoke_tokens: revokeTokens,
+      })
+      toast.success(`Senha de ${user.full_name} redefinida`)
+      onSaved()
+    } catch (err) {
+      handleError(err, 'Erro ao redefinir senha')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Redefinir senha</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-4">
+          {user && (
+            <p className="text-sm text-muted-foreground">
+              Definir nova senha para <span className="font-medium text-foreground">{user.full_name}</span> ({getUserEmail(user)}).
+            </p>
+          )}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <Label htmlFor="reset-password">Nova senha</Label>
+              <div className="flex items-center gap-1">
+                <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={handleGenerate}>
+                  <RefreshCw className="mr-1 h-3 w-3" /> Gerar
+                </Button>
+                {password && (
+                  <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={handleCopy}>
+                    <Copy className="mr-1 h-3 w-3" /> Copiar
+                  </Button>
+                )}
+              </div>
+            </div>
+            <Input
+              id="reset-password"
+              type="text"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Mínimo de 8 caracteres"
+              autoComplete="new-password"
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="reset-password-confirm">Confirmar nova senha</Label>
+            <Input
+              id="reset-password-confirm"
+              type="text"
+              value={confirm}
+              onChange={(e) => setConfirm(e.target.value)}
+              placeholder="Repita a nova senha"
+              autoComplete="new-password"
+            />
+          </div>
+          <div className="flex items-center justify-between rounded-lg border border-border p-3">
+            <div>
+              <Label htmlFor="revoke-tokens" className="cursor-pointer">
+                Desconectar sessões ativas
+              </Label>
+              <p className="text-xs text-muted-foreground">Força novo login com a senha redefinida</p>
+            </div>
+            <Switch id="revoke-tokens" checked={revokeTokens} onCheckedChange={setRevokeTokens} />
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Cancelar
+          </Button>
+          <Button onClick={handleReset} disabled={saving}>
+            Redefinir senha
           </Button>
         </DialogFooter>
       </DialogContent>
