@@ -62,6 +62,13 @@ class VectorSearchService
                 $codeBindings = [$codeRegex, $codeRegex];
             }
 
+            $isErrorQuery = $codes !== [] || (bool) preg_match('/\b(rejei\w*|erro\w*|falha\w*|bloque\w*|inval\w*|invál\w*)\b/iu', $cleanQuery);
+            $intentAdjustSql = $isErrorQuery
+                ? '0'
+                : "(CASE WHEN a.title ~* '^\\d+\\s*[-–]\\s*rejei' THEN -0.08 ELSE 0 END)";
+
+            $expandedTerms = $this->expandQueryTerms($cleanQuery);
+
             $sql = <<<SQL
                 SELECT
                     ac.id,
@@ -78,6 +85,7 @@ class VectorSearchService
                             32
                         ), 0)
                         + {$codeBoostSql}
+                        + {$intentAdjustSql}
                     ) AS hybrid_score
                 FROM article_chunks ac
                 JOIN articles a ON a.id = ac.article_id
@@ -86,7 +94,7 @@ class VectorSearchService
                 ORDER BY hybrid_score DESC
                 LIMIT ?
             SQL;
-            $bindings = array_merge([$vector, $vector, $cleanQuery], $codeBindings, [$topN]);
+            $bindings = array_merge([$vector, $vector, $expandedTerms], $codeBindings, [$topN]);
         } else {
             $sql = <<<SQL
                 SELECT
@@ -242,5 +250,55 @@ class VectorSearchService
         }
 
         return array_values(array_unique($images));
+    }
+
+    /**
+     * Expande termos fiscais/verbos comuns (ex.: cte ↔ ct-e, emito ↔ emissão)
+     * para melhorar o recall da busca lexical no PostgreSQL.
+     */
+    private function expandQueryTerms(string $query): string
+    {
+        $synonyms = [
+            'cte' => ['cte', 'ct-e'],
+            'ct-e' => ['ct-e', 'cte'],
+            'nfe' => ['nfe', 'nf-e'],
+            'nf-e' => ['nf-e', 'nfe'],
+            'mdfe' => ['mdfe', 'mdf-e'],
+            'mdf-e' => ['mdf-e', 'mdfe'],
+            'nfce' => ['nfce', 'nfc-e'],
+            'nfc-e' => ['nfc-e', 'nfce'],
+            'nfse' => ['nfse', 'nfs-e'],
+            'nfs-e' => ['nfs-e', 'nfse'],
+            'emito' => ['emitir', 'emissão'],
+            'emite' => ['emitir', 'emissão'],
+            'emitir' => ['emitir', 'emissão'],
+            'emissao' => ['emissão', 'emitir'],
+            'emissão' => ['emissão', 'emitir'],
+            'cancelo' => ['cancelar', 'cancelamento'],
+            'cancelar' => ['cancelar', 'cancelamento'],
+            'cancelamento' => ['cancelamento', 'cancelar'],
+            'inutilizo' => ['inutilizar', 'inutilização'],
+            'inutilizar' => ['inutilizar', 'inutilização'],
+            'cadastro' => ['cadastro', 'cadastrar'],
+            'cadastrar' => ['cadastrar', 'cadastro'],
+        ];
+
+        $tokens = preg_split('/\s+/u', mb_strtolower($query)) ?: [];
+        $out = [];
+
+        foreach ($tokens as $raw) {
+            $clean = preg_replace('/[^\p{L}\p{N}-]/u', '', $raw) ?? '';
+            if ($clean === '') {
+                continue;
+            }
+            $out[] = $clean;
+            if (isset($synonyms[$clean])) {
+                foreach ($synonyms[$clean] as $syn) {
+                    $out[] = $syn;
+                }
+            }
+        }
+
+        return implode(' ', array_values(array_unique($out))) ?: $query;
     }
 }
