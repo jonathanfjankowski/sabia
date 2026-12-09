@@ -612,6 +612,7 @@ export function ArticleForm({
           </aside>
           )}
         </div>
+      </div>
     </div>
   )
 }
