@@ -197,7 +197,7 @@ class ChatController extends Controller
             default => "\n\nResponda em português brasileiro (pt-BR).",
         };
 
-        $detailInstruction = "\nForneça respostas completas e detalhadas, explicando todos os passos, caminhos de menu, campos, pré-requisitos e observações relevantes presentes no contexto (sem omitir etapas importantes).";
+        $detailInstruction = "\nQuando a pergunta for ampla e o contexto trouxer múltiplos tipos, modalidades ou cenários distintos para o assunto, liste brevemente as opções disponíveis no contexto e pergunte qual delas o usuário deseja antes de detalhar o passo a passo. Quando o caso já estiver especificado (ou houver apenas um procedimento aplicável), forneça respostas completas e detalhadas, explicando todos os passos, caminhos de menu, campos, pré-requisitos e observações relevantes presentes no contexto (sem omitir etapas importantes).";
         $imageInstruction = "\nIMPORTANTE: Quando o contexto contiver imagens em Markdown (![descrição](url)), inclua-as na sua resposta usando exatamente a mesma URL para ilustrar os passos ou telas. Nunca invente URLs de imagens que não estejam no contexto.";
 
         return $base.$langInstruction.$detailInstruction.$imageInstruction."\n\n=== CONTEXTO DA BASE DE CONHECIMENTO ===\n".$context."\n=== FIM DO CONTEXTO ===";
