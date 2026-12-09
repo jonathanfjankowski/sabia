@@ -6,6 +6,7 @@ use App\Jobs\ProcessArticleChunksJob;
 use App\Models\AiSettings;
 use App\Models\Article;
 use App\Models\ArticleVersion;
+use App\Models\Category;
 use App\Services\ArticleChunkService;
 use App\Services\AuditService;
 use Illuminate\Http\JsonResponse;
@@ -35,11 +36,35 @@ class ArticleController extends Controller
         }
 
         if ($cat = $request->query('category_id')) {
-            $query->where('category_id', (int) $cat);
+            $catId = (int) $cat;
+            if ($request->boolean('include_children')) {
+                $childIds = Category::where('parent_id', $catId)->pluck('id')->all();
+                $grandChildIds = empty($childIds)
+                    ? []
+                    : Category::whereIn('parent_id', $childIds)->pluck('id')->all();
+                $allIds = array_values(array_unique(array_merge([$catId], $childIds, $grandChildIds)));
+                $query->whereIn('category_id', $allIds);
+            } else {
+                $query->where('category_id', $catId);
+            }
+        }
+
+        match ($request->query('sort')) {
+            'title' => $query->orderBy('title'),
+            'views' => $query->orderByDesc('views_count'),
+            default => $query->orderByDesc('updated_at'),
+        };
+
+        $query->with(['category', 'createdBy']);
+
+        if ($request->has('page')) {
+            $perPage = min(max((int) $request->query('per_page', 30), 1), 100);
+
+            return response()->json($query->paginate($perPage, $this->listColumns()));
         }
 
         $limit = min(max((int) $request->query('limit', 2000), 1), 5000);
-        $articles = $query->with(['category', 'createdBy'])->limit($limit)->get($this->listColumns());
+        $articles = $query->limit($limit)->get($this->listColumns());
 
         return response()->json($articles);
     }

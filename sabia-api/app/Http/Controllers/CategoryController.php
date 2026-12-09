@@ -12,10 +12,19 @@ use Illuminate\Validation\Rule;
 
 class CategoryController extends Controller
 {
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
+        $activeOnly = $request->boolean('active_only');
+        $isWidget = $request->user()?->tokenCan('widget');
+
         return response()->json(
-            Category::withCount('articles')->ordered()->get()
+            Category::withCount([
+                'articles' => function ($q) use ($activeOnly, $isWidget) {
+                    if ($activeOnly) {
+                        $q->active()->forAccessLevel($isWidget ? 'public' : 'internal');
+                    }
+                },
+            ])->ordered()->get()
         );
     }
 

@@ -34,13 +34,26 @@ interface CategoryNode {
 type SortMode = 'title' | 'views' | 'recent'
 const PAGE_SIZE = 30
 
+interface PaginatedArticles {
+  data: Article[]
+  current_page: number
+  last_page: number
+  total: number
+  per_page: number
+}
+
 export function KnowledgeBase() {
   const [searchParams, setSearchParams] = useSearchParams()
   const qParam = searchParams.get('q') ?? ''
   const catParam = searchParams.get('category')
 
   const [search, setSearch] = useState(qParam)
-  const [allArticles, setAllArticles] = useState<Article[]>([])
+  const [articles, setArticles] = useState<Article[]>([])
+  const [totalAll, setTotalAll] = useState(0)
+  const [currentTotal, setCurrentTotal] = useState(0)
+  const [page, setPage] = useState(1)
+  const [lastPage, setLastPage] = useState(1)
+  const [loadingMore, setLoadingMore] = useState(false)
   const [searchResults, setSearchResults] = useState<Article[] | null>(null)
   const [categories, setCategories] = useState<Category[]>([])
   const [loading, setLoading] = useState(true)
@@ -50,29 +63,96 @@ export function KnowledgeBase() {
   )
   const [expanded, setExpanded] = useState<Set<number>>(new Set())
   const [sortMode, setSortMode] = useState<SortMode>('title')
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
   const [mobileTreeOpen, setMobileTreeOpen] = useState(false)
 
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const searchInputRef = useRef<HTMLInputElement>(null)
 
-  // Initial load
+  // Carrega árvore de categorias (com contagem de ativos)
   useEffect(() => {
-    Promise.all([
-      api.get<Article[]>('/articles?limit=2000'),
-      api.get<Category[]>('/categories'),
-    ])
-      .then(([a, c]) => {
-        setAllArticles(Array.isArray(a) ? a : [])
-        setCategories(Array.isArray(c) ? c : [])
+    api
+      .get<Category[]>('/categories?active_only=1')
+      .then((c) => setCategories(Array.isArray(c) ? c : []))
+      .catch(() => {})
+  }, [])
+
+  // Carrega página 1 de artigos sempre que categoria ou ordenação mudar
+  useEffect(() => {
+    let cancelled = false
+    setLoading(true)
+    const params = new URLSearchParams({
+      page: '1',
+      per_page: String(PAGE_SIZE),
+      include_children: '1',
+      sort: sortMode,
+    })
+    if (activeCategory !== null) {
+      params.set('category_id', String(activeCategory))
+    }
+
+    api
+      .get<PaginatedArticles>(`/articles?${params.toString()}`)
+      .then((resp) => {
+        if (cancelled) return
+        const rows = Array.isArray(resp?.data) ? resp.data : []
+        const total = resp?.total ?? rows.length
+        setArticles(rows)
+        setPage(resp?.current_page ?? 1)
+        setLastPage(resp?.last_page ?? 1)
+        setCurrentTotal(total)
+        if (activeCategory === null) {
+          setTotalAll(total)
+        }
       })
       .catch(() => {
-        toast.error('Erro ao carregar a base de conhecimento')
+        if (!cancelled) toast.error('Erro ao carregar a base de conhecimento')
       })
       .finally(() => {
-        setLoading(false)
+        if (!cancelled) setLoading(false)
       })
-  }, [])
+
+    return () => {
+      cancelled = true
+    }
+  }, [activeCategory, sortMode])
+
+  // Se iniciou filtrado em uma categoria, busca o total geral de artigos ativos uma vez
+  useEffect(() => {
+    if (activeCategory !== null && totalAll === 0) {
+      api
+        .get<PaginatedArticles>('/articles?page=1&per_page=1')
+        .then((resp) => {
+          if (typeof resp?.total === 'number') setTotalAll(resp.total)
+        })
+        .catch(() => {})
+    }
+  }, [activeCategory, totalAll])
+
+  const loadMore = async () => {
+    if (loadingMore || page >= lastPage) return
+    setLoadingMore(true)
+    try {
+      const nextPage = page + 1
+      const params = new URLSearchParams({
+        page: String(nextPage),
+        per_page: String(PAGE_SIZE),
+        include_children: '1',
+        sort: sortMode,
+      })
+      if (activeCategory !== null) {
+        params.set('category_id', String(activeCategory))
+      }
+      const resp = await api.get<PaginatedArticles>(`/articles?${params.toString()}`)
+      const rows = Array.isArray(resp?.data) ? resp.data : []
+      setArticles((prev) => [...prev, ...rows])
+      setPage(resp?.current_page ?? nextPage)
+      setLastPage(resp?.last_page ?? lastPage)
+    } catch {
+      toast.error('Erro ao carregar mais artigos')
+    } finally {
+      setLoadingMore(false)
+    }
+  }
 
   // Sync URL query params
   useEffect(() => {
@@ -82,7 +162,6 @@ export function KnowledgeBase() {
   useEffect(() => {
     const parsed = catParam ? Number(catParam) || null : null
     setActiveCategory(parsed)
-    setVisibleCount(PAGE_SIZE)
   }, [catParam])
 
   // Keyboard shortcut "/" to focus search
@@ -107,10 +186,8 @@ export function KnowledgeBase() {
     for (const c of categories) byId.set(c.id, c)
 
     const directCounts = new Map<number, number>()
-    for (const a of allArticles) {
-      if (a.category_id) {
-        directCounts.set(a.category_id, (directCounts.get(a.category_id) ?? 0) + 1)
-      }
+    for (const c of categories) {
+      directCounts.set(c.id, c.articles_count ?? 0)
     }
 
     const childrenMap = new Map<number | null, Category[]>()
@@ -163,7 +240,7 @@ export function KnowledgeBase() {
     for (const r of roots) collectDesc(r)
 
     return { tree: roots, categoryById: byId, pathById: paths, descendantsById: descMap }
-  }, [categories, allArticles])
+  }, [categories])
 
   // Auto-expand ancestors of active category
   useEffect(() => {
@@ -208,7 +285,6 @@ export function KnowledgeBase() {
 
   const selectCategory = (id: number | null) => {
     setActiveCategory(id)
-    setVisibleCount(PAGE_SIZE)
     setMobileTreeOpen(false)
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev)
@@ -230,7 +306,6 @@ export function KnowledgeBase() {
 
   const handleSearchChange = (val: string) => {
     setSearch(val)
-    setVisibleCount(PAGE_SIZE)
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev)
       if (val.trim()) next.set('q', val)
@@ -255,9 +330,13 @@ export function KnowledgeBase() {
 
   const activeBreadcrumb = activeCategory ? (pathById.get(activeCategory) ?? []) : []
 
-  // Filtered + sorted articles
+  // Filtered + sorted articles (busca usa /search; listagem normal já vem paginada e ordenada da API)
   const filteredArticles = useMemo(() => {
-    const source = qParam.trim() ? (searchResults ?? []) : allArticles
+    if (!qParam.trim()) {
+      return articles
+    }
+
+    const source = searchResults ?? []
     const allowedCats = activeCategory ? descendantsById.get(activeCategory) : null
 
     const list = allowedCats
@@ -272,10 +351,11 @@ export function KnowledgeBase() {
       list.sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime())
     }
     return list
-  }, [qParam, searchResults, allArticles, activeCategory, descendantsById, sortMode])
+  }, [qParam, searchResults, articles, activeCategory, descendantsById, sortMode])
 
-  const visibleArticles = filteredArticles.slice(0, visibleCount)
-  const hasMore = visibleCount < filteredArticles.length
+  const visibleArticles = filteredArticles
+  const hasMore = !qParam.trim() && page < lastPage
+  const remainingCount = Math.max(0, currentTotal - articles.length)
 
   const renderTreeNode = (node: CategoryNode) => {
     const { category, children, totalCount, depth } = node
@@ -367,7 +447,7 @@ export function KnowledgeBase() {
         <Layers className="h-4 w-4 shrink-0" />
         <span className="flex-1 text-left">Todos os artigos</span>
         <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] tabular-nums text-muted-foreground">
-          {allArticles.length}
+          {totalAll}
         </span>
       </button>
 
@@ -387,7 +467,7 @@ export function KnowledgeBase() {
               Base de Conhecimento
             </h1>
             <p className="mt-0.5 text-sm text-muted-foreground">
-              Manuais, procedimentos e soluções organizadas por módulo ({allArticles.length} artigos)
+              Manuais, procedimentos e soluções organizadas por módulo ({totalAll} artigos)
             </p>
           </div>
 
@@ -640,9 +720,12 @@ export function KnowledgeBase() {
                 <div className="flex justify-center pt-2">
                   <Button
                     variant="outline"
-                    onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
+                    onClick={loadMore}
+                    disabled={loadingMore}
                   >
-                    Carregar mais ({filteredArticles.length - visibleCount} restantes)
+                    {loadingMore
+                      ? 'Carregando...'
+                      : `Carregar mais (${remainingCount} restantes)`}
                   </Button>
                 </div>
               )}
