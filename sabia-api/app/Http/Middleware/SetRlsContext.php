@@ -15,16 +15,12 @@ class SetRlsContext
         $user = $request->user();
 
         $profileId = $user?->profile?->id ?? $user?->id;
-        if ($profileId) {
-            // false = escopo de SESSÃO da conexão (SET LOCAL morreria com a
-            // transação antes do corpo streamado do SSE rodar)
-            DB::statement("SELECT set_config('app.current_user_id', ?, false)", [(string) $profileId]);
-        }
+        // false = escopo de SESSÃO da conexão (SET LOCAL morreria com a
+        // transação antes do corpo streamado do SSE rodar)
+        DB::statement("SELECT set_config('app.current_user_id', ?, false)", [(string) ($profileId ?? '')]);
 
         $sessionId = $request->input('session_id') ?? $request->headers->get('X-Session-Id');
-        if ($sessionId) {
-            DB::statement("SELECT set_config('app.current_session_id', ?, false)", [(string) $sessionId]);
-        }
+        DB::statement("SELECT set_config('app.current_session_id', ?, false)", [(string) ($sessionId ?? '')]);
 
         if ($defaultRole === 'widget' || $user?->tokenCan('widget')) {
             DB::statement('SET ROLE sabia_widget');

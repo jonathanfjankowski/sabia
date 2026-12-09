@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { FileText, Send, Eye, Loader2, ChevronDown, ChevronRight } from 'lucide-react'
 import { api } from '@/lib/api'
 import { PageHeader } from '@/components/common/PageHeader'
@@ -23,9 +23,9 @@ export function ArticleImport() {
   const [totalChunks, setTotalChunks] = useState(0)
   const [showChunks, setShowChunks] = useState(false)
 
-  useState(() => {
+  useEffect(() => {
     api.get<{ id: number; name: string }[]>('/categories').then(setCategories).catch(() => {})
-  })
+  }, [])
 
   const handlePreview = async () => {
     if (!content.trim()) {
@@ -77,11 +77,7 @@ export function ArticleImport() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Importar artigo"
-        description="Cole o conteúdo em markdown para criar um novo artigo na base de conhecimento"
-        icon={<FileText className="h-5 w-5" />}
-      />
+      <PageHeader title="Importar artigo" />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="space-y-4">
@@ -110,12 +106,12 @@ export function ArticleImport() {
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-2">
               <Label>Categoria</Label>
-              <Select value={categoryId} onValueChange={setCategoryId}>
+              <Select value={categoryId || '__none__'} onValueChange={(v) => setCategoryId(v === '__none__' ? '' : v)}>
                 <SelectTrigger>
                   <SelectValue placeholder="Selecione" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="">Sem categoria</SelectItem>
+                  <SelectItem value="__none__">Sem categoria</SelectItem>
                   {categories.map((c) => (
                     <SelectItem key={c.id} value={c.id.toString()}>
                       {c.name}

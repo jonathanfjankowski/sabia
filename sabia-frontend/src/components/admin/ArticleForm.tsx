@@ -74,8 +74,8 @@ interface ArticleFormData {
 
 const STATUS_CONFIG: Record<string, { label: string; variant: 'default' | 'secondary' | 'outline' | 'destructive'; className: string }> = {
   draft:    { label: 'Rascunho', variant: 'outline',    className: 'text-muted-foreground border-muted-foreground/30' },
-  pending:  { label: 'Pendente', variant: 'secondary',  className: 'text-amber-700 bg-amber-50 border-amber-200' },
-  active:   { label: 'Ativo',    variant: 'default',    className: 'text-emerald-700 bg-emerald-50 border-emerald-200' },
+  pending:  { label: 'Pendente', variant: 'secondary',  className: 'text-amber-800 bg-amber-100 border-amber-200 dark:text-amber-300 dark:bg-amber-500/15 dark:border-amber-500/30' },
+  active:   { label: 'Ativo',    variant: 'default',    className: 'text-emerald-800 bg-emerald-100 border-emerald-200 dark:text-emerald-300 dark:bg-emerald-500/15 dark:border-emerald-500/30' },
   archived: { label: 'Arquivado',variant: 'secondary',  className: 'text-muted-foreground bg-muted' },
 }
 
@@ -224,6 +224,24 @@ export function ArticleForm({
     },
     [formTitle, summary, content, categoryId, accessLevel, status, mode, effectiveId, navigate, onSubmit, isEditing, isSuggestionMode],
   )
+
+  const handleRevert = async () => {
+    if (!effectiveId || !revertTarget) return
+    setReverting(true)
+    try {
+      const updated = await api.post<Article>(`/admin/articles/${effectiveId}/revert/${revertTarget.version}`)
+      setContent(updated.content)
+      snapshotRef.current = JSON.stringify({ title: formTitle, summary, content: updated.content, categoryId, accessLevel, status })
+      setRevertTarget(null)
+      toast.success(`Versão ${revertTarget.version} restaurada`)
+      const vs = await api.get<ArticleVersion[]>(`/admin/articles/${effectiveId}/versions`).catch(() => [])
+      setVersions(vs)
+    } catch {
+      toast.error('Erro ao restaurar versão')
+    } finally {
+      setReverting(false)
+    }
+  }
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -375,7 +393,7 @@ export function ArticleForm({
       </div>
 
       {/* Body */}
-      <div className="flex-1 px-6 lg:px-8 py-10 max-w-screen-xl mx-auto w-full">
+      <div className="flex-1 px-6 lg:px-8 py-10 w-full">
         <div className="grid gap-10 lg:grid-cols-[1fr_300px]">
 
           {/* Main content */}
@@ -440,15 +458,15 @@ export function ArticleForm({
               <div className="px-5 py-4 space-y-2">
                 <Label htmlFor="category" className="text-xs font-medium text-muted-foreground">Categoria</Label>
                 <Select
-                  value={categoryId?.toString() ?? ''}
-                  onValueChange={(v) => setCategoryId(v ? Number(v) : null)}
+                  value={categoryId?.toString() ?? '__none__'}
+                  onValueChange={(v) => setCategoryId(v && v !== '__none__' ? Number(v) : null)}
                   disabled={readOnly || isSubmitting}
                 >
                   <SelectTrigger id="category" className="h-9 text-sm">
                     <SelectValue placeholder="Sem categoria" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="">Sem categoria</SelectItem>
+                    <SelectItem value="__none__">Sem categoria</SelectItem>
                     {categories.map((c) => (
                       <SelectItem key={c.id} value={c.id.toString()}>
                         <span className="flex items-center gap-2">
@@ -592,18 +610,18 @@ export function ArticleForm({
                     </div>
 
                     {revertTarget && (
-                      <div className="px-5 py-4 bg-amber-50 border-t border-amber-100">
-                        <p className="text-sm font-medium text-amber-800">
+                      <div className="px-5 py-4 bg-amber-500/10 border-t border-amber-500/30">
+                        <p className="text-sm font-medium text-amber-800 dark:text-amber-300">
                           Restaurar versão {revertTarget.version}?
                         </p>
-                        <p className="text-xs text-amber-700 mt-1 mb-3">
+                        <p className="text-xs text-amber-700 dark:text-amber-300/90 mt-1 mb-3">
                           Uma nova versão será criada com este conteúdo.
                         </p>
                         <div className="flex gap-2">
                           <Button
                             size="sm"
                             className="h-7 text-xs"
-                            onClick={() => handleSave(revertTarget.content as any)}
+                            onClick={handleRevert}
                             disabled={reverting}
                           >
                             {reverting ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : null}

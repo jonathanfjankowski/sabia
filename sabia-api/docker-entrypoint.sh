@@ -18,4 +18,9 @@ php artisan config:cache
 php artisan route:cache
 php artisan view:cache
 
+# Inicia worker de fila em background quando QUEUE_CONNECTION != sync
+if [ "${QUEUE_CONNECTION:-sync}" != "sync" ]; then
+    php artisan queue:work --sleep=3 --tries=3 --timeout=180 >/dev/null 2>&1 &
+fi
+
 exec "$@"

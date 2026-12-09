@@ -79,8 +79,6 @@ export function AuditLogs() {
     <div className="space-y-6">
       <PageHeader
         title="Log de Auditoria"
-        description="Todas as ações administrativas rastreadas"
-        icon={<Shield className="h-5 w-5" />}
         actions={
           <Button variant="outline" onClick={handleExport}>
             <Download className="h-4 w-4" />

@@ -12,11 +12,8 @@ function App() {
 
   useEffect(() => {
     applyTheme(mode)
-  }, [mode])
-
-  useEffect(() => {
     applyBrand(brand)
-  }, [brand])
+  }, [mode, brand])
 
   return (
     <TooltipProvider delayDuration={300}>

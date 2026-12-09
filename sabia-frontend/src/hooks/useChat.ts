@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '@/lib/api'
 import type { Message } from '@/types'
 
@@ -48,8 +48,21 @@ export function useChat(options: UseChatOptions) {
     }
   }, [])
 
+  // Sincroniza convIdRef quando conversationId é atualizado externamente (ex: carregar histórico)
+  useEffect(() => {
+    convIdRef.current = conversationId
+  }, [conversationId])
+
+  // Aborta stream em andamento e limpa timer ao desmontar
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort()
+      clearStreamTimeout()
+    }
+  }, [clearStreamTimeout])
+
   const send = useCallback(
-    async (text: string, images: string[] = [], callbacks?: StreamCallbacks) => {
+    async (text: string, callbacks?: StreamCallbacks) => {
       setError(null)
       setIsStreaming(true)
       setStreamingText('')
@@ -59,8 +72,7 @@ export function useChat(options: UseChatOptions) {
         conversation_id: convIdRef.current ?? '',
         role: 'user',
         content: text,
-        images: images.length ? images : undefined,
-        has_images: images.length > 0,
+        has_images: false,
         created_at: new Date().toISOString(),
       }
       setMessages((prev) => [...prev, userMessage])
@@ -82,6 +94,9 @@ export function useChat(options: UseChatOptions) {
       // preservar resposta parcial em abort/timeout.
       let assistantText = ''
       let assistantMessage: Message | null = null
+      let streamSources: Message['sources']
+      let streamConfidence: number | undefined
+      let streamConfidenceLevel: Message['confidence_level']
 
       const appendAssistant = (content: string) => {
         const message: Message = {
@@ -89,6 +104,9 @@ export function useChat(options: UseChatOptions) {
           conversation_id: convIdRef.current ?? '',
           role: 'assistant',
           content,
+          sources: streamSources,
+          confidence: streamConfidence,
+          confidence_level: streamConfidenceLevel,
           has_images: false,
           created_at: new Date().toISOString(),
         }
@@ -101,7 +119,7 @@ export function useChat(options: UseChatOptions) {
       try {
         const res = await api.raw(endpoint, {
           method: 'POST',
-          body: JSON.stringify({ message: text, conversation_id: convIdRef.current, images }),
+          body: JSON.stringify({ message: text, conversation_id: convIdRef.current }),
           signal: controller.signal,
         })
         if (!res.ok) {
@@ -140,6 +158,15 @@ export function useChat(options: UseChatOptions) {
                 assistantText += parsed.text
                 setStreamingText(assistantText)
                 callbacks?.onChunk?.(parsed.text)
+              }
+              if (Array.isArray(parsed.sources)) {
+                streamSources = parsed.sources
+              }
+              if (typeof parsed.confidence === 'number') {
+                streamConfidence = parsed.confidence
+              }
+              if (parsed.confidence_level) {
+                streamConfidenceLevel = parsed.confidence_level
               }
               if (parsed.message) {
                 assistantMessage = parsed.message as Message

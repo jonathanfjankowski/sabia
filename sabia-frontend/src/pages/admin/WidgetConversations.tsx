@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { MessagesSquare, Download, X, MessageSquare, Sparkles, User } from 'lucide-react'
+import { MessagesSquare, Download, X, MessageSquare, Bot, User } from 'lucide-react'
 import { api } from '@/lib/api'
 import type { Conversation, Message } from '@/types'
 import { PageHeader } from '@/components/common/PageHeader'
@@ -92,11 +92,7 @@ export function WidgetConversations() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Chats do Widget"
-        description="Conversas públicas via widget flutuante"
-        icon={<MessagesSquare className="h-5 w-5" />}
-      />
+      <PageHeader title="Chats do Widget" />
 
       <div className="flex gap-1 rounded-lg bg-muted p-1 w-fit">
         {(['all', 'closed', 'transferred', 'out_of_hours', 'no_answer'] as const).map((s) => (
@@ -188,7 +184,7 @@ export function WidgetConversations() {
                       : 'bg-primary/10 text-primary'
                   )}
                 >
-                  {m.role === 'user' ? <User className="h-4 w-4" /> : <Sparkles className="h-4 w-4" />}
+                  {m.role === 'user' ? <User className="h-4 w-4" /> : <Bot className="h-4 w-4" />}
                 </div>
                 <div
                   className={cn(

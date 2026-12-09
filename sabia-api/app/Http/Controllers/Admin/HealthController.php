@@ -4,11 +4,14 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\AiSettings;
+use App\Models\Message;
 use App\Models\SystemLog;
+use App\Models\WidgetSettings;
 use App\Services\AIProvider;
 use App\Services\EmbeddingService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class HealthController extends Controller
 {
@@ -33,11 +36,22 @@ class HealthController extends Controller
             ->limit(10)
             ->get();
 
+        $confidenceCounts = Message::where('role', 'assistant')
+            ->whereNotNull('confidence_level')
+            ->select('confidence_level', DB::raw('COUNT(*) as total'))
+            ->groupBy('confidence_level')
+            ->pluck('total', 'confidence_level');
+
         return response()->json([
             'ai_provider' => $settings->model.' @ '.parse_url($settings->endpoint ?? '', PHP_URL_HOST),
             'ai_connected' => $aiConnected,
-            'maintenance_mode' => false, // TODO: from widget_settings
+            'maintenance_mode' => (bool) WidgetSettings::current()->maintenance_mode,
             'recent_critical_errors' => $recentErrors,
+            'rag_metrics' => [
+                'high' => (int) ($confidenceCounts['high'] ?? 0),
+                'low' => (int) ($confidenceCounts['low'] ?? 0),
+                'none' => (int) ($confidenceCounts['none'] ?? 0),
+            ],
         ]);
     }
 }

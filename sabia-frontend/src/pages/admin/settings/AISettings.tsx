@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Bot, Save, Play, Loader2, Sparkles, KeyRound, Sliders } from 'lucide-react'
+import { Bot, Save, Play, Loader2, KeyRound, Sliders } from 'lucide-react'
 import { api } from '@/lib/api'
 import type { AiSettings } from '@/types'
 import { PageHeader } from '@/components/common/PageHeader'
@@ -127,8 +127,6 @@ export function AISettings() {
     <div className="space-y-6">
       <PageHeader
         title="Configurações de IA"
-        description="Endpoint OpenAI-compatível, API key e modelo"
-        icon={<Bot className="h-5 w-5" />}
         actions={
           <Button onClick={handleSave} disabled={saving}>
             <Save className="h-4 w-4" />
@@ -369,7 +367,7 @@ export function AISettings() {
                     <SelectValue />
                  </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="pt-BR">Português (BR</SelectItem>
+                    <SelectItem value="pt-BR">Português (BR)</SelectItem>
                     <SelectItem value="en-US">Inglês (US</SelectItem>
                     <SelectItem value="es">Espanhol</SelectItem>
                  </SelectContent>
@@ -399,7 +397,7 @@ export function AISettings() {
 
           <Card className="space-y-3 p-5">
             <div className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-primary" />
+              <Bot className="h-4 w-4 text-primary" />
               <h3 className="text-sm font-semibold">Testar prompt ao vivo</h3>
            </div>
             <div className="space-y-2">
@@ -451,7 +449,7 @@ export function AISettings() {
            </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
-                <Label htmlFor="rag-topn">Top N (chunks retornados</Label>
+                <Label htmlFor="rag-topn">Top N (chunks retornados)</Label>
                 <Input
                   id="rag-topn"
                   type="number"

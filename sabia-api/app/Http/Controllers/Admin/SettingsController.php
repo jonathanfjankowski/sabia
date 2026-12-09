@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AiSettings;
 use App\Models\BrandSettings;
 use App\Models\WidgetSettings;
+use App\Rules\SafeExternalUrl;
 use App\Services\AIProvider;
 use App\Services\AuditService;
 use App\Services\EmbeddingService;
@@ -37,19 +38,19 @@ class SettingsController extends Controller
     public function aiUpdate(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'endpoint' => 'nullable|url',
+            'endpoint' => ['nullable', 'url', new SafeExternalUrl(allowHttp: true)],
             'api_key' => 'nullable|string',
             'model' => 'required|string|max:100',
             'embedding_provider' => 'in:sidecar,openai,gemini,custom',
             'embedding_model' => 'nullable|string|max:100',
-            'embedding_endpoint' => 'nullable|url',
+            'embedding_endpoint' => ['nullable', 'url', new SafeExternalUrl(allowHttp: true)],
             'embedding_api_key' => 'nullable|string',
             'temperature' => 'numeric|between:0,1',
             'max_tokens' => 'nullable|integer|min:1|max:1000000',
             'stream_timeout_seconds' => 'integer|min:10|max:600',
             'system_prompt' => 'nullable|string',
             'chunk_size' => 'integer|min:100|max:4000',
-            'chunk_overlap' => 'integer|min:0|max:1000',
+            'chunk_overlap' => 'integer|min:0|max:1000|lt:chunk_size',
             'rag_top_n' => 'integer|min:1|max:20',
             'confidence_threshold' => 'numeric|between:0,1',
             'language' => 'in:pt-BR,en-US,es',
@@ -142,19 +143,23 @@ class SettingsController extends Controller
     public function widget(Request $request): JsonResponse
     {
         $settings = WidgetSettings::current();
+        $data = $settings->toArray();
+        $data['teams_webhook_url'] = $settings->teams_webhook_url ? self::SECRET_MASK : '';
 
-        return response()->json($settings);
+        return response()->json($data);
     }
 
     public function widgetUpdate(Request $request): JsonResponse
     {
-        $data = $request->validate([
+        $rules = [
             'welcome_message' => 'nullable|string',
             'support_link' => 'nullable|string|max:500',
             'support_start_time' => 'nullable|date_format:H:i',
             'support_end_time' => 'nullable|date_format:H:i',
             'support_phone' => 'nullable|string|max:50',
-            'teams_webhook_url' => 'nullable|url',
+            'teams_webhook_url' => $request->input('teams_webhook_url') === self::SECRET_MASK
+                ? 'nullable|string'
+                : ['nullable', 'url', new SafeExternalUrl(allowHttp: false, allowedHostSuffixes: ['.webhook.office.com', '.logic.azure.com'])],
             'out_of_hours_message' => 'nullable|string',
             'teams_notify_transfer' => 'boolean',
             'teams_notify_gap' => 'boolean',
@@ -162,7 +167,14 @@ class SettingsController extends Controller
             'allowed_domains' => 'nullable|array',
             'maintenance_mode' => 'boolean',
             'maintenance_message' => 'nullable|string',
-        ]);
+        ];
+        $data = $request->validate($rules);
+
+        if (($data['teams_webhook_url'] ?? null) === self::SECRET_MASK) {
+            unset($data['teams_webhook_url']);
+        } elseif (array_key_exists('teams_webhook_url', $data) && $data['teams_webhook_url'] === '') {
+            $data['teams_webhook_url'] = null;
+        }
 
         $settings = WidgetSettings::current();
         $old = $this->redactSecrets($settings->toArray());
@@ -174,7 +186,10 @@ class SettingsController extends Controller
 
         AuditService::record('settings.widget.change', 'WidgetSettings', (string) $settings->id, $old, $this->redactSecrets($settings->toArray()));
 
-        return response()->json($settings);
+        $res = $settings->toArray();
+        $res['teams_webhook_url'] = $settings->teams_webhook_url ? self::SECRET_MASK : '';
+
+        return response()->json($res);
     }
 
     // Brand settings

@@ -131,7 +131,7 @@ export function Sidebar({ collapsed }: { collapsed?: boolean }) {
 function SectionLabel({ children, collapsed }: { children: React.ReactNode; collapsed?: boolean }) {
   if (collapsed) return <div className="my-2 h-px bg-sidebar-border" />
   return (
-    <div className="px-3 pt-4 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70">
+    <div className="px-3 pt-4 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
       {children}
     </div>
   )

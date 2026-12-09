@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Search, Plus, Filter, ChevronRight, Clock, Eye, Edit, Trash2, AlertTriangle, CheckCircle, XCircle, Circle, MessageSquare, X, ChevronLeft, FileText } from 'lucide-react'
 import { api } from '@/lib/api'
@@ -15,10 +15,10 @@ import { toast } from '@/stores/toast'
 import { Skeleton } from '@/components/ui/skeleton'
 
 const STATUS_META: Record<string, { label: string; color: string; icon: React.ReactNode }> = {
-  pending: { label: 'Pendente', color: 'bg-amber-100 text-amber-800', icon: <Clock className="h-3 w-3" /> },
-  approved: { label: 'Aprovado', color: 'bg-emerald-100 text-emerald-800', icon: <CheckCircle className="h-3 w-3" /> },
+  pending: { label: 'Pendente', color: 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300', icon: <Clock className="h-3 w-3" /> },
+  approved: { label: 'Aprovado', color: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300', icon: <CheckCircle className="h-3 w-3" /> },
   rejected: { label: 'Rejeitado', color: 'bg-destructive/10 text-destructive', icon: <XCircle className="h-3 w-3" /> },
-  published: { label: 'Publicado', color: 'bg-emerald-100 text-emerald-800', icon: <CheckCircle className="h-3 w-3" /> },
+  published: { label: 'Publicado', color: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300', icon: <CheckCircle className="h-3 w-3" /> },
   cancelled: { label: 'Cancelado', color: 'bg-muted/50 text-muted-foreground', icon: <XCircle className="h-3 w-3" /> },
 }
 
@@ -35,6 +35,14 @@ export function ArticleSuggestions() {
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
   const perPage = 20
+  const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => {
+    api
+      .get<Category[]>('/categories')
+      .then((cats) => setCategories(Array.isArray(cats) ? cats : []))
+      .catch(() => {})
+  }, [])
 
   useEffect(() => {
     const params = new URLSearchParams()
@@ -44,14 +52,12 @@ export function ArticleSuggestions() {
     params.set('page', page.toString())
     params.set('per_page', perPage.toString())
 
-    Promise.all([
-      api.get<{ data: ArticleSuggestion[]; total: number }>(`/article-suggestions?${params}`),
-      api.get<Category[]>('/categories'),
-    ])
-      .then(([resp, cats]) => {
+    setLoading(true)
+    api
+      .get<{ data: ArticleSuggestion[]; total: number }>(`/article-suggestions?${params}`)
+      .then((resp) => {
         setSuggestions(Array.isArray(resp.data) ? resp.data : [])
         setTotal(resp.total ?? 0)
-        setCategories(Array.isArray(cats) ? cats : [])
       })
       .catch(() => toast.error('Erro ao carregar sugestões'))
       .finally(() => setLoading(false))
@@ -61,35 +67,47 @@ export function ArticleSuggestions() {
     setSearch(q)
   }, [q])
 
+  useEffect(() => {
+    return () => {
+      if (searchTimerRef.current) clearTimeout(searchTimerRef.current)
+    }
+  }, [])
+
   const handleSearchChange = (value: string) => {
     setSearch(value)
-    if (value.trim()) {
-      setSearchParams({ q: value, page: '1' })
-    } else {
-      setSearchParams({ page: '1' })
-    }
+    if (searchTimerRef.current) clearTimeout(searchTimerRef.current)
+    searchTimerRef.current = setTimeout(() => {
+      const params = new URLSearchParams(searchParams.toString())
+      if (value.trim()) {
+        params.set('q', value)
+      } else {
+        params.delete('q')
+      }
+      params.set('page', '1')
+      setSearchParams(params)
+    }, 300)
   }
 
   const handleStatusChange = (value: string) => {
-    if (value) {
-      setSearchParams({ status: value, page: '1' })
+    const params = new URLSearchParams(searchParams.toString())
+    if (value && value !== '__all__') {
+      params.set('status', value)
     } else {
-      const params = new URLSearchParams(searchParams.toString())
       params.delete('status')
-      params.set('page', '1')
-      setSearchParams(params)
     }
+    params.set('page', '1')
+    setSearchParams(params)
   }
 
   const handleCategoryChange = (value: string) => {
-    if (value) {
-      setSearchParams({ category_id: value, page: '1' })
+    const params = new URLSearchParams(searchParams.toString())
+    if (value && value !== '__all__') {
+      params.set('category_id', value)
     } else {
-      const params = new URLSearchParams(searchParams.toString())
       params.delete('category_id')
-      params.set('page', '1')
-      setSearchParams(params)
     }
+    params.set('page', '1')
+    setSearchParams(params)
   }
 
   const handleCancel = async (id: string) => {
@@ -120,8 +138,6 @@ export function ArticleSuggestions() {
     <div className="space-y-6">
       <PageHeader
         title="Minhas Sugestões"
-        description="Envie sugestões de artigos para revisão dos gestores"
-        icon={<MessageSquare className="h-5 w-5" />}
         actions={
           <Link to="/article-suggestions/new">
             <Button>
@@ -152,12 +168,12 @@ export function ArticleSuggestions() {
             )}
           </div>
 
-          <Select value={statusFilter} onValueChange={handleStatusChange}>
+          <Select value={statusFilter || '__all__'} onValueChange={handleStatusChange}>
             <SelectTrigger className="h-10 w-[180px]">
               <SelectValue placeholder="Todos os status" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="">Todos</SelectItem>
+              <SelectItem value="__all__">Todos</SelectItem>
               <SelectItem value="pending">Pendente</SelectItem>
               <SelectItem value="published">Publicado</SelectItem>
               <SelectItem value="rejected">Rejeitado</SelectItem>
@@ -165,12 +181,12 @@ export function ArticleSuggestions() {
             </SelectContent>
           </Select>
 
-          <Select value={categoryFilter} onValueChange={handleCategoryChange}>
+          <Select value={categoryFilter || '__all__'} onValueChange={handleCategoryChange}>
             <SelectTrigger className="h-10 w-[180px]">
               <SelectValue placeholder="Todas as categorias" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="">Todas</SelectItem>
+              <SelectItem value="__all__">Todas</SelectItem>
               {categories.map((c) => (
                 <SelectItem key={c.id} value={c.id.toString()}>{c.name}</SelectItem>
               ))}
@@ -290,9 +306,9 @@ export function ArticleSuggestions() {
                     )}
 
                     {s.article_id && (
-                      <div className="mt-3 p-3 bg-emerald-50 border border-emerald/20 rounded-lg">
-                        <p className="text-xs font-medium text-emerald-800">Artigo publicado!</p>
-                        <p className="mt-1 text-sm text-emerald-700">A sugestão foi convertida no artigo #{s.article_id}.</p>
+                      <div className="mt-3 p-3 bg-emerald-500/10 border border-emerald-500/30 rounded-lg">
+                        <p className="text-xs font-medium text-emerald-800 dark:text-emerald-300">Artigo publicado!</p>
+                        <p className="mt-1 text-sm text-emerald-700 dark:text-emerald-300/90">A sugestão foi convertida no artigo #{s.article_id}.</p>
                       </div>
                     )}
                   </Card.Content>

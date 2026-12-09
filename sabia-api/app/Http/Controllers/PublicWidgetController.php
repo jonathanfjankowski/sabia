@@ -100,6 +100,25 @@ class PublicWidgetController extends Controller
             }
         }
 
+        $aiSettings = AiSettings::current();
+        $ragTopN = (int) $aiSettings->rag_top_n;
+
+        $provider = new AIProvider($aiSettings);
+        $embedding = $provider->embed($message);
+
+        // embed() não lança: falha de rede volta [] — valida antes de criar
+        // conversa/mensagem para não deixar registros órfãos no histórico.
+        if (empty($embedding)) {
+            app(SystemLogService::class)->log(
+                'error', 'chat.embed', 'Embedding vazio do provedor de IA',
+                ['conversation_id' => $conversation?->id]
+            );
+
+            return response()->json([
+                'message' => 'Serviço de IA temporariamente indisponível. Tente novamente em instantes.',
+            ], 503);
+        }
+
         $sessionId ??= Str::uuid()->toString();
 
         if (! $conversation) {
@@ -117,30 +136,12 @@ class PublicWidgetController extends Controller
             'content' => $message,
         ]);
 
-        $aiSettings = AiSettings::current();
-        $ragTopN = (int) $aiSettings->rag_top_n;
-
-        $provider = new AIProvider($aiSettings);
-        $embedding = $provider->embed($message);
-
-        // embed() não lança: falha de rede volta [] — sem base de conhecimento
-        // o bot alucinaria; melhor devolver 503 como no ChatController.
-        if (empty($embedding)) {
-            app(SystemLogService::class)->log(
-                'error', 'chat.embed', 'Embedding vazio do provedor de IA',
-                ['conversation_id' => $conversation->id]
-            );
-
-            return response()->json([
-                'message' => 'Serviço de IA temporariamente indisponível. Tente novamente em instantes.',
-            ], 503);
-        }
-
-        $searchResults = $this->vectorSearch->search($embedding, $ragTopN, 'public');
+        $searchResults = $this->vectorSearch->search($embedding, $ragTopN, 'public', $message);
         $context = $this->vectorSearch->formatContext($searchResults);
         $confidenceLevel = $this->vectorSearch->estimateConfidence($searchResults, (float) $aiSettings->confidence_threshold);
+        $sources = $this->vectorSearch->extractSources($searchResults);
 
-        $systemPrompt = $this->buildWidgetPrompt($context, $aiSettings->system_prompt, $settings);
+        $systemPrompt = $this->buildWidgetPrompt($context, $aiSettings->system_prompt, $settings, $aiSettings->language);
 
         // Histórico: últimas 20 mensagens anteriores à atual, em ordem cronológica
         $history = Message::where('conversation_id', $conversation->id)
@@ -153,7 +154,7 @@ class PublicWidgetController extends Controller
             ->values()
             ->toArray();
 
-        return response()->stream(function () use ($provider, $message, $systemPrompt, $history, $conversation, $sessionId, $confidenceLevel, $searchResults) {
+        return response()->stream(function () use ($provider, $message, $systemPrompt, $history, $conversation, $sessionId, $confidenceLevel, $searchResults, $sources) {
             // 1º evento: ids para o frontend continuar a mesma conversa/sessão
             echo 'data: '.json_encode(['conversation_id' => $conversation->id, 'session_id' => $sessionId])."\n\n";
             if (ob_get_level() > 0) {
@@ -180,6 +181,17 @@ class PublicWidgetController extends Controller
                 flush();
             }
 
+            $topScore = $searchResults[0]['similarity'] ?? 0.0;
+            echo 'data: '.json_encode([
+                'sources' => $sources,
+                'confidence' => $topScore,
+                'confidence_level' => $confidenceLevel,
+            ])."\n\n";
+            if (ob_get_level() > 0) {
+                @ob_flush();
+            }
+            flush();
+
             echo "data: [DONE]\n\n";
             if (ob_get_level() > 0) {
                 @ob_flush();
@@ -187,12 +199,11 @@ class PublicWidgetController extends Controller
             flush();
 
             try {
-                $topScore = $searchResults[0]['similarity'] ?? 0.0;
-
                 Message::create([
                     'conversation_id' => $conversation->id,
                     'role' => 'assistant',
                     'content' => $fullText,
+                    'sources' => $sources,
                     'confidence' => $topScore,
                     'confidence_level' => $confidenceLevel,
                 ]);
@@ -276,16 +287,22 @@ class PublicWidgetController extends Controller
         return $conversation;
     }
 
-    private function buildWidgetPrompt(string $context, ?string $customPrompt, WidgetSettings $settings): string
+    private function buildWidgetPrompt(string $context, ?string $customPrompt, WidgetSettings $settings, ?string $language = 'pt-BR'): string
     {
         $base = $customPrompt
             ?? 'Voce e um assistente de suporte. Responda educadamente em markdown. Se nao souber, diga que nao tem certeza e sugira falar com o suporte humano.';
+
+        $langInstruction = match ($language) {
+            'en-US' => "\n\nRespond in English (US).",
+            'es' => "\n\nResponde en español.",
+            default => "\n\nResponda em português brasileiro (pt-BR).",
+        };
 
         $supportInfo = '';
         if ($settings->support_phone || $settings->support_link) {
             $supportInfo = "\n\nContato de suporte: ".($settings->support_link ?? $settings->support_phone);
         }
 
-        return $base.$supportInfo."\n\n=== CONTEXTO DA BASE DE CONHECIMENTO ===\n".$context."\n=== FIM DO CONTEXTO ===";
+        return $base.$langInstruction.$supportInfo."\n\n=== CONTEXTO DA BASE DE CONHECIMENTO ===\n".$context."\n=== FIM DO CONTEXTO ===";
     }
 }

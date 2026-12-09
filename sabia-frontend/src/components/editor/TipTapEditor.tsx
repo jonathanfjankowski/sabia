@@ -164,7 +164,9 @@ const slashCommands: {
     aliases: ['link', 'href'],
     action: (e) => {
       const url = window.prompt('URL do link:')
-      if (url) e.chain().focus().setLink({ href: url }).run()
+      if (url && /^(https?:\/\/|\/|#)/i.test(url.trim())) {
+        e.chain().focus().setLink({ href: url.trim() }).run()
+      }
     },
   },
   {
@@ -349,6 +351,10 @@ export function TipTapEditor({
 
   // Estado do menu slash
   const [slashOpen, setSlashOpen] = useState(false)
+  const slashOpenRef = useRef(false)
+  useEffect(() => {
+    slashOpenRef.current = slashOpen
+  }, [slashOpen])
   const [slashQuery, setSlashQuery] = useState('')
   const [slashPos, setSlashPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 })
   const [selectedIndex, setSelectedIndex] = useState(0)
@@ -375,14 +381,17 @@ export function TipTapEditor({
     }
   }, [])
 
-  const insertArticleRef = useCallback((a: { title: string; slug: string }) => {
-    activeEditor
-      ?.chain()
-      .focus()
-      .insertContent(`[${a.title}](/kb/articles/${a.slug}) `)
-      .run()
-    setArticlePickerOpen(false)
-  }, [])
+  const insertArticleRef = useCallback(
+    (a: { title: string; slug: string }) => {
+      editor
+        ?.chain()
+        .focus()
+        .insertContent(`[${a.title}](/kb/${a.slug}) `)
+        .run()
+      setArticlePickerOpen(false)
+    },
+    [editor]
+  )
 
   const hideSlashMenu = useCallback(() => {
     setSlashOpen(false)
@@ -410,7 +419,7 @@ export function TipTapEditor({
         setSlashQuery(slashMatch[1])
         setSlashOpen(true)
         setSelectedIndex(0)
-      } else if (slashOpen) {
+      } else if (slashOpenRef.current) {
         hideSlashMenu()
       }
     }
@@ -420,7 +429,7 @@ export function TipTapEditor({
       editor.off('update', handler)
       editor.off('selectionUpdate', handler)
     }
-  }, [editor, slashOpen, hideSlashMenu])
+  }, [editor, hideSlashMenu])
 
   const filteredCommands = slashCommands.filter(
     (c) =>
@@ -629,12 +638,7 @@ function Toolbar({ editor }: { editor: Editor | null }) {
       icon: Heading1,
       label: 'Título 1',
       isActive: editor.isActive('heading', { level: 1 }),
-      onClick: () => {
-        console.log('doc antes:', JSON.stringify(editor.getJSON()))
-        const ok = editor.chain().focus().toggleHeading({ level: 1 }).run()
-        console.log('comando retornou:', ok)
-        console.log('doc depois:', JSON.stringify(editor.getJSON()))
-      },
+      onClick: () => editor.chain().focus().toggleHeading({ level: 1 }).run(),
     },
     {
       icon: Heading2,
@@ -710,7 +714,9 @@ function Toolbar({ editor }: { editor: Editor | null }) {
         size="icon-sm"
         onClick={() => {
           const url = window.prompt('URL do link:')
-          if (url) editor.chain().focus().setLink({ href: url }).run()
+          if (url && /^(https?:\/\/|\/|#)/i.test(url.trim())) {
+            editor.chain().focus().setLink({ href: url.trim() }).run()
+          }
         }}
         title="Inserir link"
       >

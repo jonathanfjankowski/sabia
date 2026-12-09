@@ -104,8 +104,6 @@ export function AdminArticles() {
     <div className="space-y-6">
       <PageHeader
         title="Artigos"
-        description="Gerencie o conteúdo da base de conhecimento"
-        icon={<FileText className="h-5 w-5" />}
         actions={
           <>
             <Button variant="outline" asChild>

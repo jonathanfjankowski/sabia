@@ -36,7 +36,6 @@ class ChatController extends Controller
         $data = $request->validate([
             'message' => 'required|string|max:10000',
             'conversation_id' => 'nullable|uuid',
-            'images' => 'nullable|array|max:5',
         ]);
 
         $message = trim($data['message']);
@@ -51,10 +50,24 @@ class ChatController extends Controller
             return response()->json(['message' => 'Mensagem bloqueada por segurança.'], 400);
         }
 
-        // 2) Load settings
+        // 2) Load settings + generate embedding before persisting rows
         $settings = AiSettings::current();
         $confidenceThreshold = (float) $settings->confidence_threshold;
         $ragTopN = (int) $settings->rag_top_n;
+
+        $provider = new AIProvider($settings);
+        $embedding = $provider->embed($message);
+
+        if (empty($embedding)) {
+            app(SystemLogService::class)->log(
+                'error', 'chat.embed', 'Embedding vazio do provedor de IA',
+                ['user_id' => $request->user()?->id, 'conversation_id' => $data['conversation_id'] ?? null]
+            );
+
+            return response()->json([
+                'message' => 'Serviço de IA temporariamente indisponível. Tente novamente em instantes.',
+            ], 503);
+        }
 
         // 3) Find or create conversation
         $convId = $data['conversation_id'] ?? null;
@@ -80,29 +93,17 @@ class ChatController extends Controller
             'conversation_id' => $conversation->id,
             'role' => 'user',
             'content' => $message,
-            'has_images' => ! empty($data['images']),
+            'has_images' => false,
         ]);
 
-        // 5) RAG: embed query → vector search (pgvector nativo)
-        $provider = new AIProvider(AiSettings::current());
-        $embedding = $provider->embed($message);
+        // 5) RAG: vector search (pgvector nativo)
 
-        if (empty($embedding)) {
-            app(SystemLogService::class)->log(
-                'error', 'chat.embed', 'Embedding vazio do provedor de IA',
-                ['user_id' => $request->user()?->id, 'conversation_id' => $conversation->id]
-            );
-
-            return response()->json([
-                'message' => 'Serviço de IA temporariamente indisponível. Tente novamente em instantes.',
-            ], 503);
-        }
-
-        $searchResults = $this->vectorSearch->search($embedding, $ragTopN, 'internal');
+        $searchResults = $this->vectorSearch->search($embedding, $ragTopN, 'internal', $message);
         $context = $this->vectorSearch->formatContext($searchResults);
         $confidenceLevel = $this->vectorSearch->estimateConfidence($searchResults, $confidenceThreshold);
+        $sources = $this->vectorSearch->extractSources($searchResults);
 
-        $systemPrompt = $this->buildSystemPrompt($context, $settings->system_prompt);
+        $systemPrompt = $this->buildSystemPrompt($context, $settings->system_prompt, $settings->language);
 
         // 6) Get conversation history — últimas 20 anteriores à mensagem atual
         // (ASC + limit pegaria as 20 mais antigas da conversa)
@@ -117,7 +118,7 @@ class ChatController extends Controller
             ->toArray();
 
         // 7) Stream SSE
-        return response()->stream(function () use ($provider, $systemPrompt, $history, $conversation, $message, $confidenceLevel, $searchResults) {
+        return response()->stream(function () use ($provider, $systemPrompt, $history, $conversation, $message, $confidenceLevel, $searchResults, $sources) {
             // 1º evento carrega o id da conversa para o frontend reutilizar
             // na próxima mensagem (sem isso cada mensagem criava conversa nova)
             echo 'data: '.json_encode(['conversation_id' => $conversation->id])."\n\n";
@@ -137,6 +138,17 @@ class ChatController extends Controller
                 flush();
             }
 
+            $topScore = $searchResults[0]['similarity'] ?? 0.0;
+            echo 'data: '.json_encode([
+                'sources' => $sources,
+                'confidence' => $topScore,
+                'confidence_level' => $confidenceLevel,
+            ])."\n\n";
+            if (ob_get_level() > 0) {
+                @ob_flush();
+            }
+            flush();
+
             echo "data: [DONE]\n\n";
             if (ob_get_level() > 0) {
                 @ob_flush();
@@ -145,12 +157,11 @@ class ChatController extends Controller
 
             // 8) Save assistant message (best-effort, non-blocking)
             try {
-                $topScore = $searchResults[0]['similarity'] ?? 0.0;
-
                 Message::create([
                     'conversation_id' => $conversation->id,
                     'role' => 'assistant',
                     'content' => $fullText,
+                    'sources' => $sources,
                     'confidence' => $topScore,
                     'confidence_level' => $confidenceLevel,
                 ]);
@@ -175,10 +186,15 @@ class ChatController extends Controller
         ]);
     }
 
-    private function buildSystemPrompt(string $context, ?string $customPrompt = null): string
+    private function buildSystemPrompt(string $context, ?string $customPrompt = null, ?string $language = 'pt-BR'): string
     {
         $base = $customPrompt ?: 'Você é um assistente de suporte. Responda APENAS perguntas baseadas na base de conhecimento fornecida. Responda sempre em markdown.';
+        $langInstruction = match ($language) {
+            'en-US' => "\n\nRespond in English (US).",
+            'es' => "\n\nResponde en español.",
+            default => "\n\nResponda em português brasileiro (pt-BR).",
+        };
 
-        return $base."\n\n=== CONTEXTO DA BASE DE CONHECIMENTO ===\n".$context."\n=== FIM DO CONTEXTO ===";
+        return $base.$langInstruction."\n\n=== CONTEXTO DA BASE DE CONHECIMENTO ===\n".$context."\n=== FIM DO CONTEXTO ===";
     }
 }

@@ -66,8 +66,6 @@ export function Ratings() {
     <div className="space-y-6">
       <PageHeader
         title="Avaliações"
-        description="Notas 1–5 de conversas internas e do widget"
-        icon={<Star className="h-5 w-5" />}
         actions={
           <Button variant="outline" onClick={handleExport}>
             <Download className="h-4 w-4" />

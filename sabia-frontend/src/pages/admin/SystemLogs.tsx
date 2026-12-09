@@ -55,11 +55,7 @@ export function SystemLogs() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Logs do Sistema"
-        description="Erros, avisos e eventos — útil para diagnóstico"
-        icon={<Activity className="h-5 w-5" />}
-      />
+      <PageHeader title="Logs do Sistema" />
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="relative flex-1">

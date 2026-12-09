@@ -37,8 +37,8 @@ Route::middleware(['rls:widget', 'widget.origin'])->prefix('widget')->group(func
     Route::get('/settings', [PublicWidgetController::class, 'settings']);
     Route::get('/brand', [PublicWidgetController::class, 'brand']);
     Route::post('/chat', [PublicWidgetController::class, 'chat'])->middleware('throttle:widget-chat');
-    Route::post('/conversations/{id}/close', [PublicWidgetController::class, 'close']);
-    Route::post('/conversations/{id}/transfer', [PublicWidgetController::class, 'transfer']);
+    Route::post('/conversations/{id}/close', [PublicWidgetController::class, 'close'])->middleware('throttle:widget-chat');
+    Route::post('/conversations/{id}/transfer', [PublicWidgetController::class, 'transfer'])->middleware('throttle:widget-chat');
 });
 
 // ── Authenticated routes ───────────────────────────────────────────────────

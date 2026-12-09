@@ -8,15 +8,17 @@ import { Button } from '@/components/ui/button'
 import { toast } from '@/stores/toast'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
+import { Textarea } from '@/components/ui/textarea'
 import { MarkdownRenderer } from '@/components/common/MarkdownRenderer'
 import { cn } from '@/lib/utils'
 import { ArrowLeft, MessageSquare, CheckCircle, XCircle, Edit, FileText, RotateCcw } from 'lucide-react'
 
 const STATUS_META: Record<string, { label: string; color: string }> = {
-  pending: { label: 'Pendente', color: 'bg-amber-100 text-amber-800' },
-  approved: { label: 'Aprovado', color: 'bg-emerald-100 text-emerald-800' },
+  pending: { label: 'Pendente', color: 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300' },
+  approved: { label: 'Aprovado', color: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300' },
   rejected: { label: 'Rejeitado', color: 'bg-destructive/10 text-destructive' },
-  published: { label: 'Publicado', color: 'bg-emerald-100 text-emerald-800' },
+  published: { label: 'Publicado', color: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300' },
   cancelled: { label: 'Cancelado', color: 'bg-muted/50 text-muted-foreground' },
 }
 
@@ -29,6 +31,7 @@ export function ArticleSuggestionReview() {
   const [suggestion, setSuggestion] = useState<ArticleSuggestion | null>(null)
   const [showEditApprove, setShowEditApprove] = useState(false)
   const [showRejectModal, setShowRejectModal] = useState(false)
+  const [rejectNotes, setRejectNotes] = useState('')
 
   useEffect(() => {
     api.get<Category[]>('/categories').then(setCategories).catch(() => {})
@@ -140,9 +143,9 @@ export function ArticleSuggestionReview() {
             <CardContent className="p-4 space-y-3">
               <p className="text-sm text-muted-foreground">Categoria: {suggestion.category?.name || 'N/A'} · Acesso: {suggestion.access_level === 'public' ? 'Público' : 'Interno'}</p>
               {suggestion.article_id && (
-                <div className="p-3 bg-emerald-50 border border-emerald/20 rounded-lg">
-                  <p className="text-xs font-medium text-emerald-800">Artigo já publicado!</p>
-                  <p className="mt-1 text-sm text-emerald-700">Esta sugestão foi convertida no artigo <Link to={`/admin/articles/${suggestion.article_id}/edit`} className="underline">#{suggestion.article_id}</Link>.</p>
+                <div className="p-3 bg-emerald-500/10 border border-emerald-500/30 rounded-lg">
+                  <p className="text-xs font-medium text-emerald-800 dark:text-emerald-300">Artigo já publicado!</p>
+                  <p className="mt-1 text-sm text-emerald-700 dark:text-emerald-300/90">Esta sugestão foi convertida no artigo <Link to={`/admin/articles/${suggestion.article_id}/edit`} className="underline">#{suggestion.article_id}</Link>.</p>
                 </div>
               )}
             </CardContent>
@@ -212,6 +215,63 @@ export function ArticleSuggestionReview() {
           </Card>
         </div>
       </div>
+
+      {/* Modal: Aprovar com edição */}
+      <Dialog open={showEditApprove} onOpenChange={setShowEditApprove}>
+        <DialogContent className="max-w-5xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Aprovar sugestão com edição</DialogTitle>
+          </DialogHeader>
+          <ArticleForm
+            mode="review"
+            id={id}
+            initialSuggestion={suggestion}
+            categories={categories}
+            showPublishButton={false}
+            actionButtonText="Aprovar e publicar"
+            onCancel={() => setShowEditApprove(false)}
+            onSubmit={async (data) => {
+              await handleApproveWithEdit(data)
+              setShowEditApprove(false)
+            }}
+          />
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal: Rejeitar */}
+      <Dialog open={showRejectModal} onOpenChange={setShowRejectModal}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Rejeitar sugestão</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-2 py-2">
+            <p className="text-sm text-muted-foreground">
+              Informe o motivo da rejeição para orientar o autor da sugestão.
+            </p>
+            <Textarea
+              value={rejectNotes}
+              onChange={(e) => setRejectNotes(e.target.value)}
+              placeholder="Motivo da rejeição..."
+              rows={4}
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowRejectModal(false)}>
+              Cancelar
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={!rejectNotes.trim()}
+              onClick={async () => {
+                await handleReject(rejectNotes.trim())
+                setShowRejectModal(false)
+              }}
+            >
+              Confirmar rejeição
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

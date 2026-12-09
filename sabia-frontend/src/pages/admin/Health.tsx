@@ -43,11 +43,7 @@ export function Health() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Saúde do Sistema"
-        description="Monitor de dependências e indicadores em tempo real"
-        icon={<Activity className="h-5 w-5" />}
-      />
+      <PageHeader title="Saúde do Sistema" />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {/* AI Provider */}
@@ -134,6 +130,32 @@ export function Health() {
           </div>
         </Card>
       </div>
+
+      {/* RAG Quality Metrics */}
+      {health.rag_metrics && (
+        <Card className="p-5">
+          <div className="mb-3 flex items-center justify-between">
+            <h3 className="text-sm font-semibold">Qualidade das Respostas RAG</h3>
+            <span className="text-xs text-muted-foreground">
+              Total: {health.rag_metrics.high + health.rag_metrics.low + health.rag_metrics.none}
+            </span>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="rounded-lg border border-border bg-muted/30 p-3">
+              <div className="text-xs text-muted-foreground">Alta confiança</div>
+              <div className="mt-1 text-xl font-bold text-success">{health.rag_metrics.high}</div>
+            </div>
+            <div className="rounded-lg border border-border bg-muted/30 p-3">
+              <div className="text-xs text-muted-foreground">Baixa confiança</div>
+              <div className="mt-1 text-xl font-bold text-warning">{health.rag_metrics.low}</div>
+            </div>
+            <div className="rounded-lg border border-border bg-muted/30 p-3">
+              <div className="text-xs text-muted-foreground">Sem resposta na base</div>
+              <div className="mt-1 text-xl font-bold text-destructive">{health.rag_metrics.none}</div>
+            </div>
+          </div>
+        </Card>
+      )}
 
       {/* Recent critical errors */}
       <Card className="p-5">

@@ -58,7 +58,7 @@ export function ArticleView() {
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-3xl space-y-4">
+      <div className="w-full space-y-4">
         <Skeleton className="h-5 w-32" />
         <Skeleton className="h-10 w-3/4" />
         <Skeleton className="h-4 w-1/2" />
@@ -70,7 +70,7 @@ export function ArticleView() {
   if (!article) return null
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <div className="w-full space-y-6">
       <button
         onClick={() => navigate('/kb')}
         className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"

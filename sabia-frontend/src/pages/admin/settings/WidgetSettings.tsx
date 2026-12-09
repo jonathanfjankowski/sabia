@@ -67,8 +67,6 @@ export function WidgetSettingsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Configurações do Widget"
-        description="Mensagem de boas-vindas, horário de suporte, notificações Teams e embed"
-        icon={<Type className="h-5 w-5" />}
         actions={
           <Button onClick={handleSave} disabled={saving}>
             <Save className="h-4 w-4" />

@@ -11,6 +11,7 @@ class KnowledgeGap extends Model
         'question',
         'conversation_id',
         'session_id',
+        'source',
         'resolved',
         'resolved_by',
         'resolved_at',

@@ -1,13 +1,12 @@
-import { useEffect, useRef, useState, useCallback } from 'react'
+import { memo, useEffect, useRef, useState, useCallback } from 'react'
 import {
   Send,
-  Paperclip,
   X,
-  Sparkles,
   Square,
   Star,
   Download,
   RefreshCw,
+  Bot,
   MessageSquare,
   Copy,
   Check,
@@ -59,8 +58,6 @@ export function Chat() {
   } = useChat({ endpoint: '/chat', timeoutMs: chatTimeoutMs })
 
   const [input, setInput] = useState('')
-  const [images, setImages] = useState<string[]>([])
-  const [isDragging, setIsDragging] = useState(false)
   const [pendingRating, setPendingRating] = useState(false)
   const [rated, setRated] = useState<number | null>(null)
   const [showScrollBtn, setShowScrollBtn] = useState(false)
@@ -112,7 +109,6 @@ export function Chat() {
   }
 
   const scrollRef = useRef<HTMLDivElement>(null)
-  const fileRef = useRef<HTMLInputElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const lastAssistantRef = useRef<HTMLDivElement>(null)
   const isAtBottomRef = useRef(true)
@@ -168,65 +164,13 @@ export function Chat() {
     if (!text || isStreaming) return
     setInput('')
     isAtBottomRef.current = true
-    const imgs = [...images]
-    setImages([])
-    await send(text, imgs, undefined)
+    await send(text)
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault()
       handleSend()
-    }
-  }
-
-  /* ---------------- File handling ---------------- */
-  const addFiles = useCallback((files: FileList | File[]) => {
-    const arr = Array.from(files).filter((f) => f.type.startsWith('image/'))
-    if (arr.length === 0) {
-      toast.warning('Apenas imagens são suportadas')
-      return
-    }
-    if (images.length + arr.length > 5) {
-      toast.warning('Máximo de 5 imagens por mensagem')
-      return
-    }
-    for (const file of arr) {
-      if (file.size > 4 * 1024 * 1024) {
-        toast.error(`${file.name} excede 4MB`)
-        continue
-      }
-      const reader = new FileReader()
-      reader.onload = () => setImages((prev) => [...prev, reader.result as string])
-      reader.readAsDataURL(file)
-    }
-  }, [images.length])
-
-  const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files) addFiles(e.target.files)
-    if (fileRef.current) fileRef.current.value = ''
-  }
-
-  /* ---------------- Drag & drop + paste ---------------- */
-  const onDrop = (e: React.DragEvent) => {
-    e.preventDefault()
-    setIsDragging(false)
-    if (e.dataTransfer.files?.length) addFiles(e.dataTransfer.files)
-  }
-
-  const onPaste = (e: React.ClipboardEvent) => {
-    const items = e.clipboardData?.items
-    if (!items) return
-    const files: File[] = []
-    for (const it of items) {
-      if (it.kind === 'file') {
-        const f = it.getAsFile()
-        if (f) files.push(f)
-      }
-    }
-    if (files.length) {
-      e.preventDefault()
-      addFiles(files)
     }
   }
 
@@ -258,7 +202,6 @@ export function Chat() {
     setRated(null)
     setPendingRating(false)
     setFeedback({})
-    setImages([])
     setInput('')
     isAtBottomRef.current = true
   }
@@ -284,7 +227,7 @@ export function Chat() {
       const userMsg = messages[lastUserMsgIndex]
       
       setMessages((prev) => prev.slice(0, lastUserMsgIndex))
-      await send(userMsg.content, userMsg.images ?? [], undefined)
+      await send(userMsg.content)
     }
   }
 
@@ -300,8 +243,6 @@ export function Chat() {
       <div className="relative flex h-[calc(100vh-6rem)] flex-col">
         <PageHeader
           title="Chat com IA"
-          description="Nível interno · Acesso a artigos confidenciais"
-          icon={<MessageSquare className="h-5 w-5" />}
           actions={
             <>
               <Button variant="outline" size="sm" onClick={toggleHistory}>
@@ -321,18 +262,7 @@ export function Chat() {
         />
 
         <Card
-          className={cn(
-            'relative mt-3 flex min-h-0 flex-1 flex-col overflow-hidden border-border/60 p-0 transition-all',
-            isDragging && 'border-primary border-2 border-dashed bg-primary/5'
-          )}
-          onDragOver={(e) => {
-            e.preventDefault()
-            setIsDragging(true)
-          }}
-          onDragLeave={(e) => {
-            if (e.currentTarget === e.target) setIsDragging(false)
-          }}
-          onDrop={onDrop}
+          className="relative mt-3 flex min-h-0 flex-1 flex-col overflow-hidden border-border/60 p-0 transition-all"
         >
           {/* Decorative background */}
           <div className="pointer-events-none absolute inset-0 -z-0 overflow-hidden">
@@ -349,7 +279,7 @@ export function Chat() {
             {isEmpty ? (
               <div className="flex h-full flex-col items-center justify-center text-center">
                 <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                  <Sparkles className="h-5 w-5" />
+                  <Bot className="h-5 w-5" />
                 </div>
                 <h2 className="text-base font-semibold text-foreground">Como posso ajudar?</h2>
                 <p className="mt-1 max-w-xs text-xs text-muted-foreground">
@@ -411,64 +341,19 @@ export function Chat() {
 
           {/* Composer */}
           <div className="relative z-10 border-t border-border/60 bg-card/80 px-3 py-2 backdrop-blur sm:px-4">
-            {images.length > 0 && (
-              <div className="mb-2 flex flex-wrap gap-1.5">
-                {images.map((src, i) => (
-                  <div key={i} className="group relative">
-                    <img
-                      src={src}
-                      alt={`Anexo ${i + 1}`}
-                      className="h-14 w-14 rounded-md border border-border object-cover transition group-hover:scale-105"
-                    />
-                    <button
-                      onClick={() => setImages((p) => p.filter((_, idx) => idx !== i))}
-                      className="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-destructive text-destructive-foreground shadow-sm transition hover:scale-110"
-                      aria-label="Remover imagem"
-                    >
-                      <X className="h-2.5 w-2.5" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-
             <div
               className={cn(
                 'flex items-end gap-1.5 rounded-xl border bg-background/60 p-1.5 transition-all',
-                'focus-within:border-primary/60 focus-within:shadow-[0_0_0_3px_var(--primary)/10] focus-within:bg-background',
+                'focus-within:border-primary/60 focus-within:shadow-[0_0_0_3px_hsl(var(--primary)/0.15)] focus-within:bg-background',
                 overLimit && 'border-destructive/60'
               )}
             >
-              <input
-                ref={fileRef}
-                type="file"
-                accept="image/*"
-                multiple
-                className="hidden"
-                onChange={handleFile}
-              />
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => fileRef.current?.click()}
-                    className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
-                    disabled={isStreaming}
-                  >
-                    <Paperclip className="h-4 w-4" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>Anexar imagem</TooltipContent>
-              </Tooltip>
-
               <Textarea
                 ref={textareaRef}
                 placeholder="Digite sua dúvida..."
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={handleKeyDown}
-                onPaste={onPaste}
                 rows={1}
                 className="max-h-32 min-h-[32px] flex-1 resize-none border-0 bg-transparent p-1 text-sm focus-visible:ring-0 focus-visible:ring-offset-0"
                 disabled={isStreaming}
@@ -605,7 +490,7 @@ export function Chat() {
 /* ============================================================
    MESSAGE BUBBLE
    ============================================================ */
-const MessageBubble = ({
+const MessageBubble = memo(({
   message,
   user,
   ref,
@@ -653,7 +538,7 @@ const MessageBubble = ({
             isUser ? 'bg-secondary/15 text-secondary' : 'bg-transparent text-primary-foreground'
           )}
         >
-          {isUser ? initials(user) || 'U' : <Sparkles className="h-3.5 w-3.5" />}
+          {isUser ? initials(user) || 'U' : <Bot className="h-3.5 w-3.5" />}
         </AvatarFallback>
       </Avatar>
 
@@ -714,7 +599,7 @@ const MessageBubble = ({
                   {message.sources.slice(0, 3).map((src, i) => (
                     <a
                       key={i}
-                      href={`/articles/${src.article_id}`}
+                      href={`/kb/${src.article_id}`}
                       target="_blank"
                       rel="noreferrer"
                       className="inline-flex items-center gap-1 rounded border border-border/60 bg-muted/30 px-1.5 py-0.5 text-[9px] text-muted-foreground transition hover:border-primary/40 hover:text-foreground"
@@ -778,7 +663,7 @@ const MessageBubble = ({
       </div>
     </div>
   )
-}
+})
 
 /* ============================================================
    STREAMING BUBBLE
@@ -790,7 +675,7 @@ function StreamingBubble({ text }: { text: string }) {
         <div className="absolute inset-0 animate-pulse rounded-full bg-primary/30 blur-md" />
         <Avatar className="relative h-7 w-7 bg-gradient-to-br from-primary to-primary/70 ring-1 ring-background">
           <AvatarFallback className="bg-transparent text-primary-foreground">
-            <Sparkles className="h-3.5 w-3.5" />
+            <Bot className="h-3.5 w-3.5" />
           </AvatarFallback>
         </Avatar>
       </div>

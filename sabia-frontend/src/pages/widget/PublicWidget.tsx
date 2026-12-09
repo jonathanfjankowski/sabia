@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { MessageSquare, X, Send, Sparkles, Minus, PhoneCall, ExternalLink } from 'lucide-react'
+import { MessageSquare, X, Send, Bot, Minus, PhoneCall, ExternalLink } from 'lucide-react'
 import { api } from '@/lib/api'
 import type { WidgetSettings, BrandSettings, Message } from '@/types'
 import { useBrandStore } from '@/stores/brand'
@@ -171,7 +171,14 @@ export function PublicWidget() {
         { session_id: sessionId }
       )
       if (result.transferred && result.link) {
-        window.open(result.link, '_blank')
+        try {
+          const parsed = new URL(result.link, window.location.origin)
+          if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+            window.open(parsed.toString(), '_blank', 'noopener,noreferrer')
+          }
+        } catch {
+          // ignore invalid URL
+        }
       }
     } catch (err) {
       const detail =
@@ -216,16 +223,15 @@ export function PublicWidget() {
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-muted/20 to-transparent">
-      <div className="mx-auto max-w-2xl px-4 py-12">
+      <div className="w-full px-4 py-8 sm:px-6 lg:px-8">
         <div className="mb-8 text-center">
           <div
-            className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full text-white"
+            className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-full text-white"
             style={{ background: primaryColor }}
           >
-            <Sparkles className="h-6 w-6" />
+            <Bot className="h-5 w-5" />
           </div>
-          <h1 className="text-2xl font-bold">{appName}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Assistente virtual — como posso ajudar?</p>
+          <h1 className="text-xl font-semibold">{appName}</h1>
         </div>
 
         <div className="rounded-2xl border border-border bg-card shadow-soft">
@@ -244,7 +250,7 @@ export function PublicWidget() {
                     color: m.role === 'assistant' ? 'white' : undefined,
                   }}
                 >
-                  {m.role === 'assistant' ? <Sparkles className="h-3.5 w-3.5" /> : 'Eu'}
+                  {m.role === 'assistant' ? <Bot className="h-3.5 w-3.5" /> : 'Eu'}
                 </div>
                 <div
                   className={cn(
@@ -275,7 +281,7 @@ export function PublicWidget() {
                   className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-white"
                   style={{ background: primaryColor }}
                 >
-                  <Sparkles className="h-3.5 w-3.5" />
+                  <Bot className="h-3.5 w-3.5" />
                 </div>
                 <div className="rounded-2xl rounded-tl-sm bg-muted px-4 py-2.5 text-sm">
                   {streamingText ? <MarkdownRenderer content={streamingText} /> : <TypingDots />}

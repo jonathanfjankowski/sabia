@@ -30,21 +30,34 @@ const ArticleSuggestionEditor = lazy(() => import('@/pages/admin/ArticleSuggesti
 const ArticleSuggestionReview = lazy(() => import('@/pages/admin/ArticleSuggestionReview').then((m) => ({ default: m.ArticleSuggestionReview })))
 
 function Protected({ children, role }: { children: React.ReactNode; role?: Role }) {
-  const { token, user } = useAuthStore()
+  const token = useAuthStore((s) => s.token)
+  const user = useAuthStore((s) => s.user)
   if (!token) return <Navigate to="/login" replace />
   if (role && user?.role !== role) return <Navigate to="/" replace />
   return <>{children}</>
 }
 
 function SuspenseBoundary({ children }: { children: React.ReactNode }) {
-  const fallback = (
+  const loadingFallback = (
     <div className="flex min-h-[400px] items-center justify-center">
       <div className="text-muted-foreground text-sm">Carregando...</div>
     </div>
   )
+  const errorFallback = (
+    <div className="flex min-h-[400px] flex-col items-center justify-center gap-3 text-center">
+      <p className="text-sm font-medium text-destructive">Ocorreu um erro ao carregar esta página.</p>
+      <button
+        type="button"
+        onClick={() => window.location.reload()}
+        className="rounded-lg border border-input bg-background px-3 py-1.5 text-xs font-medium hover:bg-accent"
+      >
+        Recarregar
+      </button>
+    </div>
+  )
   return (
-    <ErrorBoundary fallback={fallback}>
-      <Suspense fallback={fallback}>
+    <ErrorBoundary fallback={errorFallback}>
+      <Suspense fallback={loadingFallback}>
         {children}
       </Suspense>
     </ErrorBoundary>

@@ -44,8 +44,6 @@ export function ArticleSuggestionEditor() {
     <div className="pb-10">
       <PageHeader
         title={id ? 'Editar sugestão' : 'Nova sugestão'}
-        description={id ? 'Atualize sua sugestão antes da revisão' : 'Envie uma sugestão de artigo para revisão dos gestores'}
-        icon={<MessageSquare className="h-5 w-5" />}
         actions={
           <Link to="/article-suggestions">
             <Button variant="outline" size="sm">
@@ -57,7 +55,7 @@ export function ArticleSuggestionEditor() {
       />
 
       <ArticleForm
-        mode={id ? 'suggestion-create' : 'suggestion-create'}
+        mode={id ? 'suggestion-edit' : 'suggestion-create'}
         id={id}
         categories={categories}
         onSaved={handleSaved}

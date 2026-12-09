@@ -23,14 +23,15 @@ class VectorSearchService
     }
 
     /**
-     * Busca chunks relevantes para um embedding.
+     * Busca chunks relevantes para um embedding, com boost lexical opcional.
      *
      * @param  array<float>  $embedding  Vetor 1024 dims (BAAI/bge-m3)
-     * @param  int  $topN  Quantidade (default: ai_settings.rag_top_n)
+     * @param  int|null  $topN  Quantidade (default: ai_settings.rag_top_n)
      * @param  string  $accessLevel  'internal' ou 'public' — filtra articles.access_level
-     * @return array<int, array{id: int, content: string, article_id: int, similarity: float}>
+     * @param  string|null  $queryText  Texto da pergunta para busca híbrida (vetorial + lexical)
+     * @return array<int, array{id: int, content: string, article_id: int, title: string, similarity: float}>
      */
-    public function search(array $embedding, ?int $topN = null, string $accessLevel = 'internal'): array
+    public function search(array $embedding, ?int $topN = null, string $accessLevel = 'internal', ?string $queryText = null): array
     {
         $topN = $topN ?? (int) $this->settings->rag_top_n;
 
@@ -46,28 +47,54 @@ class VectorSearchService
         // RLS já garante isolamento (sabia_internal vê internal+public ativos; sabia_widget vê só public ativos)
         // accessLevel serve como filtro extra para clareza de intenção.
         $accessFilter = $accessLevel === 'public' ? "AND a.access_level = 'public'" : '';
+        $cleanQuery = trim((string) $queryText);
 
-        $sql = <<<SQL
-            SELECT
-                ac.id,
-                ac.content,
-                ac.article_id,
-                1 - (ac.embedding <=> ?::vector) AS similarity
-            FROM article_chunks ac
-            JOIN articles a ON a.id = ac.article_id
-            WHERE a.status = 'active'
-              {$accessFilter}
-            ORDER BY ac.embedding <=> ?::vector
-            LIMIT ?
-        SQL;
+        if ($cleanQuery !== '') {
+            $sql = <<<SQL
+                SELECT
+                    ac.id,
+                    ac.content,
+                    ac.article_id,
+                    a.title,
+                    (1 - (ac.embedding <=> ?::vector)) AS similarity,
+                    (0.85 * (1 - (ac.embedding <=> ?::vector)) + 0.15 * LEAST(1.0, ts_rank_cd(
+                        to_tsvector('portuguese', coalesce(a.title, '') || ' ' || coalesce(ac.content, '')),
+                        plainto_tsquery('portuguese', ?)
+                    ))) AS hybrid_score
+                FROM article_chunks ac
+                JOIN articles a ON a.id = ac.article_id
+                WHERE a.status = 'active'
+                  {$accessFilter}
+                ORDER BY hybrid_score DESC
+                LIMIT ?
+            SQL;
+            $bindings = [$vector, $vector, $cleanQuery, $topN];
+        } else {
+            $sql = <<<SQL
+                SELECT
+                    ac.id,
+                    ac.content,
+                    ac.article_id,
+                    a.title,
+                    1 - (ac.embedding <=> ?::vector) AS similarity
+                FROM article_chunks ac
+                JOIN articles a ON a.id = ac.article_id
+                WHERE a.status = 'active'
+                  {$accessFilter}
+                ORDER BY ac.embedding <=> ?::vector
+                LIMIT ?
+            SQL;
+            $bindings = [$vector, $vector, $topN];
+        }
 
         try {
-            $rows = DB::select($sql, [$vector, $vector, $topN]);
+            $rows = DB::select($sql, $bindings);
 
             return array_map(fn ($r) => [
                 'id' => $r->id,
                 'content' => $r->content,
                 'article_id' => $r->article_id,
+                'title' => (string) ($r->title ?? ''),
                 'similarity' => (float) $r->similarity,
             ], $rows);
         } catch (\Throwable $e) {
@@ -78,6 +105,35 @@ class VectorSearchService
 
             return [];
         }
+    }
+
+    /**
+     * Extrai fontes únicas por artigo ordenadas por relevância.
+     *
+     * @return array<int, array{article_id: int, title: string, similarity: float}>
+     */
+    public function extractSources(array $results, int $limit = 5): array
+    {
+        $seen = [];
+        $sources = [];
+
+        foreach ($results as $r) {
+            $articleId = (int) ($r['article_id'] ?? 0);
+            if ($articleId <= 0 || isset($seen[$articleId])) {
+                continue;
+            }
+            $seen[$articleId] = true;
+            $sources[] = [
+                'article_id' => $articleId,
+                'title' => (string) ($r['title'] ?? ''),
+                'similarity' => round((float) ($r['similarity'] ?? 0.0), 4),
+            ];
+            if (count($sources) >= $limit) {
+                break;
+            }
+        }
+
+        return $sources;
     }
 
     /**

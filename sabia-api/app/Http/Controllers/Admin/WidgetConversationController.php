@@ -24,7 +24,7 @@ class WidgetConversationController extends Controller
     public function export(Request $request, $id): JsonResponse
     {
         $conversation = Conversation::where('source', 'widget')->findOrFail($id);
-        $messages = Message::where('conversation_id', $id)->orderBy('created_at')->get();
+        $messages = Message::where('conversation_id', $id)->orderBy('created_at')->limit(500)->get();
 
         $lines = [
             '═══════════════════════════════════════',

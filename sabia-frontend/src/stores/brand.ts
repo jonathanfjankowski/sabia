@@ -67,16 +67,22 @@ export function applyBrand(brand: BrandSettings | null | undefined) {
     root.style.setProperty('--primary', primaryHsl)
     root.style.setProperty('--ring', primaryHsl)
 
-    // Gera escala completa 50-900 para Tailwind (bg-primary, hover:bg-primary/90, etc)
-    const scale = generatePrimaryScale(primaryHsl)
-    for (const [key, value] of Object.entries(scale)) {
-      root.style.setProperty(key, value)
+    const isDark = root.getAttribute('data-theme') === 'dark' || root.classList.contains('dark')
+    const scaleSteps = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900]
+    if (isDark) {
+      for (const step of scaleSteps) {
+        root.style.removeProperty(`--primary-${step}`)
+      }
+    } else {
+      // Gera escala completa 50-900 para Tailwind apenas no modo claro; no escuro mantém a escala invertida do CSS
+      const scale = generatePrimaryScale(primaryHsl)
+      for (const [key, value] of Object.entries(scale)) {
+        root.style.setProperty(key, value)
+      }
     }
-    // primary-foreground calculado automaticamente pelo Tailwind baseado no contraste
-    // Mas podemos forçar branco para cores escuras
     const base = parseHsl(primaryHsl)
-    if (base && base.l < 50) {
-      root.style.setProperty('--primary-foreground', '0 0% 100%')
+    if (base) {
+      root.style.setProperty('--primary-foreground', base.l > 72 ? '222 20% 8%' : '0 0% 100%')
     }
   }
 

@@ -87,7 +87,8 @@ class AIProvider
         }
 
         $full = '';
-        foreach ($this->parseSse($response->body()) as $json) {
+        $psrBody = $response->toPsrResponse()->getBody();
+        foreach ($this->parseSseStream($psrBody) as $json) {
             $delta = $json['choices'][0]['delta']['content']
                 ?? $json['choices'][0]['message']['content']
                 ?? null;
@@ -101,107 +102,11 @@ class AIProvider
         // gastou o orçamento de tokens no raciocínio (reasoning models deixam
         // content vazio). Tenta o corpo como completion normal antes de falhar.
         if ($full === '') {
-            $content = $response->json('choices.0.message.content')
-                ?? $response->json('choices.0.text');
-
-            if (is_string($content) && $content !== '') {
-                yield $content;
-
-                return;
-            }
-
-            app(SystemLogService::class)->log(
-                'error',
-                'ai.provider',
-                'Provider respondeu sem conteúdo',
-                ['body' => substr($response->body(), 0, 1000)]
-            );
-            yield '[erro: o provedor não retornou conteúdo — modelos de raciocínio podem consumir todos os tokens antes da resposta; aumente o Máx. tokens nas configurações]';
-        }
-    }
-
-    /**
-     * Stream de chat com análise de imagens.
-     *
-     * @param  array<int, string>  $images  data URIs base64
-     * @param  array<int, array{role: string, content: string}>  $history
-     * @return Generator<int, string>
-     */
-    public function analyzeImages(string $message, array $images, string $systemPrompt, array $history = []): Generator
-    {
-        $endpoint = rtrim($this->settings->endpoint ?? '', '/').'/chat/completions';
-
-        $content = array_merge(
-            [['type' => 'text', 'text' => $message]],
-            array_map(fn ($data) => [
-                'type' => 'image_url',
-                'image_url' => ['url' => $data],
-            ], $images)
-        );
-
-        $messages = array_merge(
-            [['role' => 'system', 'content' => $systemPrompt]],
-            $history,
-            [['role' => 'user', 'content' => $content]]
-        );
-
-        try {
-            $body = [
-                'model' => $this->settings->model,
-                'messages' => $messages,
-                'temperature' => (float) $this->settings->temperature,
-                'stream' => true,
-            ];
-            if (! empty($this->settings->max_tokens)) {
-                $body['max_tokens'] = (int) $this->settings->max_tokens;
-            }
-
-            $response = $this->http()
-                ->withOptions(['stream' => true])
-                ->timeout(120)
-                ->post($endpoint, $body);
-        } catch (ConnectionException $e) {
-            app(SystemLogService::class)->log(
-                'error',
-                'ai.images',
-                'Provider unreachable: '.$e->getMessage(),
-                ['endpoint' => $endpoint]
-            );
-            yield '[erro: não foi possível conectar ao provedor de IA — verifique o endpoint configurado]';
-
-            return;
-        }
-
-        if (! $response->ok()) {
-            $body = $response->body();
-            app(SystemLogService::class)->log(
-                'error',
-                'ai.images',
-                "Provider returned {$response->status()}",
-                ['body' => substr($body, 0, 1000)]
-            );
-            yield "[erro: provedor IA retornou {$response->status()}]";
-
-            return;
-        }
-
-        $full = '';
-        foreach ($this->parseSse($response->body()) as $json) {
-            $delta = $json['choices'][0]['delta']['content']
-                ?? $json['choices'][0]['message']['content']
+            $rawBody = (string) $psrBody;
+            $decoded = json_decode($rawBody, true);
+            $content = $decoded['choices'][0]['message']['content']
+                ?? $decoded['choices'][0]['text']
                 ?? null;
-            if ($delta !== null) {
-                $full .= $delta;
-                yield $delta;
-            }
-        }
-
-        // Nada yielded: ou o proxy ignorou stream:true (JSON puro) ou o modelo
-        // gastou o orçamento de tokens no raciocínio (reasoning models deixam
-        // content vazio). Tenta o corpo como completion normal antes de falhar.
-        if ($full === '') {
-            $content = $response->json('choices.0.message.content')
-                ?? $response->json('choices.0.text');
 
             if (is_string($content) && $content !== '') {
                 yield $content;
@@ -213,7 +118,7 @@ class AIProvider
                 'error',
                 'ai.provider',
                 'Provider respondeu sem conteúdo',
-                ['body' => substr($response->body(), 0, 1000)]
+                ['body' => substr($rawBody, 0, 1000)]
             );
             yield '[erro: o provedor não retornou conteúdo — modelos de raciocínio podem consumir todos os tokens antes da resposta; aumente o Máx. tokens nas configurações]';
         }
@@ -303,14 +208,29 @@ class AIProvider
             ]);
     }
 
-    private function parseSse(string $body): Generator
+    /**
+     * Lê eventos SSE incrementalmente de um stream PSR-7 sem carregar o corpo inteiro em memória.
+     *
+     * @param  \Psr\Http\Message\StreamInterface  $stream
+     */
+    private function parseSseStream($stream): Generator
     {
-        return (function () use ($body) {
-            foreach (preg_split('/\R\R/', $body) as $chunk) {
-                if (! str_starts_with($chunk, 'data:')) {
+        $buffer = '';
+        while (! $stream->eof()) {
+            $chunk = $stream->read(4096);
+            if ($chunk === '') {
+                continue;
+            }
+            $buffer .= $chunk;
+
+            while (($pos = strpos($buffer, "\n")) !== false) {
+                $line = trim(substr($buffer, 0, $pos));
+                $buffer = substr($buffer, $pos + 1);
+
+                if ($line === '' || ! str_starts_with($line, 'data:')) {
                     continue;
                 }
-                $json = trim(substr($chunk, 5));
+                $json = trim(substr($line, 5));
                 if ($json === '[DONE]' || $json === '') {
                     continue;
                 }
@@ -319,6 +239,17 @@ class AIProvider
                     yield $decoded;
                 }
             }
-        })();
+        }
+
+        $tail = trim($buffer);
+        if (str_starts_with($tail, 'data:')) {
+            $json = trim(substr($tail, 5));
+            if ($json !== '[DONE]' && $json !== '') {
+                $decoded = json_decode($json, true);
+                if (is_array($decoded)) {
+                    yield $decoded;
+                }
+            }
+        }
     }
 }

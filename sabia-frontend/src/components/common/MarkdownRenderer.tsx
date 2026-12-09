@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { memo, useMemo } from 'react'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import hljs from 'highlight.js'
@@ -18,7 +18,11 @@ renderer.code = (params: { text: string; lang?: string; escaped?: boolean }) => 
     const highlighted = hljs.highlight(code, { language }).value
     return `<pre><code class="hljs language-${language}">${highlighted}</code></pre>`
   } catch {
-    return `<pre><code class="hljs">${code}</code></pre>`
+    const escaped = code
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+    return `<pre><code class="hljs">${escaped}</code></pre>`
   }
 }
 marked.use({ renderer })
@@ -35,7 +39,7 @@ interface MarkdownRendererProps {
   className?: string
 }
 
-export function MarkdownRenderer({ content, className }: MarkdownRendererProps) {
+export const MarkdownRenderer = memo(function MarkdownRenderer({ content, className }: MarkdownRendererProps) {
   const html = useMemo(() => {
     const raw = marked.parse(content ?? '', { async: false }) as string
     return DOMPurify.sanitize(raw, {
@@ -49,4 +53,4 @@ export function MarkdownRenderer({ content, className }: MarkdownRendererProps) 
       dangerouslySetInnerHTML={{ __html: html }}
     />
   )
-}
+})

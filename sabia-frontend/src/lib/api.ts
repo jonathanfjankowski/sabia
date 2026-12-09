@@ -27,7 +27,18 @@ async function request<T>(
   const res = await fetch(`${BASE}${path}`, { ...options, headers })
   const contentType = res.headers.get('Content-Type') ?? ''
   if (!res.ok) {
-    const body = contentType.includes('application/json') ? await res.json() : await res.text()
+    if (res.status === 401 && !path.startsWith('/auth/login')) {
+      useAuthStore.getState().clear()
+    }
+    const rawText = await res.text()
+    let body: unknown = rawText
+    if (contentType.includes('application/json') && rawText.trim()) {
+      try {
+        body = JSON.parse(rawText)
+      } catch {
+        body = rawText
+      }
+    }
     throw new ApiError(
       (body as { message?: string })?.message ?? `Erro ${res.status}`,
       res.status,
@@ -41,9 +52,9 @@ async function request<T>(
 export const api = {
   get: <T>(path: string) => request<T>(path),
   post: <T>(path: string, body?: unknown) =>
-    request<T>(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined }),
+    request<T>(path, { method: 'POST', body: body !== undefined ? JSON.stringify(body) : undefined }),
   put: <T>(path: string, body?: unknown) =>
-    request<T>(path, { method: 'PUT', body: body ? JSON.stringify(body) : undefined }),
+    request<T>(path, { method: 'PUT', body: body !== undefined ? JSON.stringify(body) : undefined }),
   del: <T>(path: string) => request<T>(path, { method: 'DELETE' }),
 
   raw: (path: string, options?: RequestInit) => {

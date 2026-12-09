@@ -95,8 +95,6 @@ export function BrandSettings() {
     <div className="space-y-6">
       <PageHeader
         title="White Label"
-        description="Personalize a identidade visual — aplicado em tempo real"
-        icon={<Settings2 className="h-5 w-5" />}
         actions={
           <>
             <Button variant="outline" onClick={handleReset}>

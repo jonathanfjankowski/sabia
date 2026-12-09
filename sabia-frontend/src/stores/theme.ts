@@ -27,4 +27,5 @@ export const useThemeStore = create<ThemeStore>()(
 export function applyTheme(mode: ThemeMode) {
   const root = document.documentElement
   root.setAttribute('data-theme', mode)
+  root.classList.toggle('dark', mode === 'dark')
 }

@@ -19,9 +19,9 @@ class SecurityHeaders
 
         $headers = config('security.headers', []);
 
-        // /widget é embedável via iframe — sobrescreve DENY por SAMEORIGIN
+        // /widget e /api/widget/* são embedáveis via iframe — sobrescreve DENY por SAMEORIGIN
         // e ajusta CSP frame-ancestors para allowed_domains do widget.
-        if ($request->is('widget') || $request->is('widget/*')) {
+        if ($request->is('widget', 'widget/*', 'api/widget', 'api/widget/*')) {
             $headers['X-Frame-Options'] = config('security.widget.X-Frame-Options', 'SAMEORIGIN');
 
             $allowed = WidgetSettings::current()->allowed_domains ?? [];

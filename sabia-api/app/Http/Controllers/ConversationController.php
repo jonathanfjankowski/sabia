@@ -46,6 +46,7 @@ class ConversationController extends Controller
 
         $messages = Message::where('conversation_id', $id)
             ->orderBy('created_at')
+            ->limit(500)
             ->get();
 
         return response()->json($messages);
@@ -107,6 +108,7 @@ class ConversationController extends Controller
 
         $messages = Message::where('conversation_id', $id)
             ->orderBy('created_at')
+            ->limit(500)
             ->get();
 
         $lines = [

@@ -60,11 +60,7 @@ export function KnowledgeGaps() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Lacunas de Conhecimento"
-        description="Perguntas sem resposta — oportunidades de melhoria da base"
-        icon={<CircleHelp className="h-5 w-5" />}
-      />
+      <PageHeader title="Lacunas de Conhecimento" />
 
       <div className="flex items-center gap-2">
         <Filter className="h-4 w-4 text-muted-foreground" />

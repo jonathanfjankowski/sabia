@@ -15,6 +15,12 @@ class AuditLogController extends Controller
 
     public function index(Request $request): JsonResponse
     {
+        $request->validate([
+            'from' => 'nullable|date',
+            'to' => 'nullable|date',
+            'limit' => 'nullable|integer|min:1|max:500',
+        ]);
+
         $query = AuditLog::query()->with('profile')->latest();
 
         if ($from = $request->query('from')) {

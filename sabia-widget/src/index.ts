@@ -84,14 +84,25 @@ function createIframe(config: WidgetConfig): HTMLIFrameElement {
   }
   iframe.style.cssText += positions[pos]
 
-  if (config.primaryColor) {
-    iframe.style.border = `2px solid ${config.primaryColor}`
+  const safeColor =
+    config.primaryColor &&
+    /^(#[0-9a-fA-F]{3,8}|(?:rgb|hsl)a?\([\d\s.,%]+\))$/.test(config.primaryColor.trim())
+      ? config.primaryColor.trim()
+      : undefined
+
+  if (safeColor) {
+    iframe.style.border = `2px solid ${safeColor}`
   }
 
   return iframe
 }
 
 function createToggleButton(config: WidgetConfig): HTMLButtonElement {
+  const safeColor =
+    config.primaryColor &&
+    /^(#[0-9a-fA-F]{3,8}|(?:rgb|hsl)a?\([\d\s.,%]+\))$/.test(config.primaryColor.trim())
+      ? config.primaryColor.trim()
+      : '#6366f1'
   const button = document.createElement('button')
   button.id = 'sabia-widget-toggle'
   button.setAttribute('aria-label', 'Abrir chat de suporte')
@@ -109,7 +120,7 @@ function createToggleButton(config: WidgetConfig): HTMLButtonElement {
     justify-content: center;
     transition: transform 0.2s ease, box-shadow 0.2s ease;
     pointer-events: auto;
-    background: ${config.primaryColor ?? '#6366f1'};
+    background: ${safeColor};
   `
 
   // SVG icon (message square)
@@ -132,9 +143,9 @@ function createToggleButton(config: WidgetConfig): HTMLButtonElement {
   return button
 }
 
-function setupPostMessage(iframe: HTMLIFrameElement): void {
+function setupPostMessage(iframe: HTMLIFrameElement, expectedOrigin: string): void {
   window.addEventListener('message', (event) => {
-    if (event.source !== iframe.contentWindow) return
+    if (event.origin !== expectedOrigin || event.source !== iframe.contentWindow) return
 
     const data = event.data
     if (!data || typeof data !== 'object' || !data.type) return
@@ -206,7 +217,8 @@ function init(): void {
     toggleButton.addEventListener('click', toggleWidget)
 
     // Setup postMessage
-    setupPostMessage(iframe)
+    const expectedOrigin = new URL(config.apiUrl, window.location.origin).origin
+    setupPostMessage(iframe, expectedOrigin)
 
     // Append to shadow DOM
     shadow.appendChild(iframe)

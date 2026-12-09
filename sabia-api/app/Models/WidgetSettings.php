@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\Encryptable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -25,6 +26,7 @@ class WidgetSettings extends Model
     ];
 
     protected $casts = [
+        'teams_webhook_url' => Encryptable::class,
         'support_start_time' => 'datetime:H:i',
         'support_end_time' => 'datetime:H:i',
         'teams_notify_transfer' => 'boolean',

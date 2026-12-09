@@ -11,12 +11,14 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState } from '@/components/common/EmptyState'
 import { CategoryIcon } from '@/components/common/CategoryIcon'
 import { formatRelativeTime, cn } from '@/lib/utils'
+import { toast } from '@/stores/toast'
 
 export function KnowledgeBase() {
   const [searchParams, setSearchParams] = useSearchParams()
   const q = searchParams.get('q') ?? ''
   const [search, setSearch] = useState(q)
   const [articles, setArticles] = useState<Article[]>([])
+  const [allArticles, setAllArticles] = useState<Article[]>([])
   const [categories, setCategories] = useState<Category[]>([])
   const [loading, setLoading] = useState(true)
   const [activeCategory, setActiveCategory] = useState<number | null>(null)
@@ -26,10 +28,17 @@ export function KnowledgeBase() {
   useEffect(() => {
     Promise.all([api.get<Article[]>('/articles'), api.get<Category[]>('/categories')])
       .then(([a, c]) => {
-        setArticles(Array.isArray(a) ? a : [])
+        const list = Array.isArray(a) ? a : []
+        setAllArticles(list)
+        if (!q.trim()) setArticles(list)
         setCategories(Array.isArray(c) ? c : [])
       })
-      .finally(() => setLoading(false))
+      .catch(() => {
+        toast.error('Erro ao carregar a base de conhecimento')
+      })
+      .finally(() => {
+        if (!q.trim()) setLoading(false)
+      })
   }, [])
 
   // Sincroniza busca da query param da URL
@@ -37,9 +46,13 @@ export function KnowledgeBase() {
     setSearch(q)
   }, [q])
 
-  // Busca via API com debounce quando há query
+  // Busca via API com debounce quando há query; restaura lista completa quando limpa
   useEffect(() => {
-    if (!q.trim()) return // no API search for empty query
+    if (!q.trim()) {
+      setArticles(allArticles)
+      setLoading(false)
+      return
+    }
 
     setLoading(true)
     if (timerRef.current) clearTimeout(timerRef.current)
@@ -47,13 +60,13 @@ export function KnowledgeBase() {
     timerRef.current = setTimeout(async () => {
       try {
         const results = await api.get<Article[]>('/search?q=' + encodeURIComponent(q))
-        let filtered = Array.isArray(results) ? results : []
+        let filteredResults = Array.isArray(results) ? results : []
         if (activeCategory) {
-          filtered = filtered.filter((a) => a.category_id === activeCategory)
+          filteredResults = filteredResults.filter((a) => a.category_id === activeCategory)
         }
-        setArticles(filtered)
+        setArticles(filteredResults)
       } catch {
-        // keep existing articles on error
+        toast.error('Erro ao buscar artigos')
       } finally {
         setLoading(false)
       }
@@ -62,12 +75,7 @@ export function KnowledgeBase() {
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current)
     }
-  }, [q, activeCategory])
-
-  // Quando não há query, reseta para lista completa
-  useEffect(() => {
-    if (!q.trim() && articles.length > 0 && activeCategory === null) return
-  }, [q])
+  }, [q, activeCategory, allArticles])
 
   const filtered = useMemo(() => {
     if (q.trim()) return articles // already filtered by API
@@ -98,11 +106,7 @@ export function KnowledgeBase() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Base de Conhecimento"
-        description="Browse manual de artigos por categoria"
-        icon={<BookOpen className="h-5 w-5" />}
-      />
+      <PageHeader title="Base de Conhecimento" />
 
       <div className="relative">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />

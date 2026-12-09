@@ -2,6 +2,7 @@
 
 namespace App\Services\Teams;
 
+use App\Jobs\SendTeamsNotificationJob;
 use App\Models\WidgetSettings;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
@@ -11,9 +12,9 @@ class TeamsNotificationService
 {
     private ?string $webhookUrl;
 
-    public function __construct()
+    public function __construct(?string $webhookUrl = null)
     {
-        $this->webhookUrl = WidgetSettings::current()?->teams_webhook_url;
+        $this->webhookUrl = $webhookUrl ?? WidgetSettings::current()?->teams_webhook_url;
     }
 
     public function sendTransfer(string $conversationId, string $userName, ?string $summary = null): bool
@@ -59,6 +60,17 @@ class TeamsNotificationService
     }
 
     private function send(string $type, array $payload): bool
+    {
+        if (! $this->webhookUrl) {
+            return false;
+        }
+
+        SendTeamsNotificationJob::dispatch($this->webhookUrl, $type, $payload);
+
+        return true;
+    }
+
+    public function sendNow(string $type, array $payload): bool
     {
         if (! $this->webhookUrl) {
             return false;

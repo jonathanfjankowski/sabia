@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\AuditService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -48,7 +49,7 @@ class UserController extends Controller
             ]);
         });
 
-        AuditService::record('user.create', 'Profile', $data['email'], null, $data);
+        AuditService::record('user.create', 'Profile', $data['email'], null, Arr::except($data, ['password']));
 
         return response()->json(['ok' => true], 201);
     }
@@ -64,7 +65,15 @@ class UserController extends Controller
             'is_active' => 'sometimes|boolean',
         ]);
 
+        if (($data['is_active'] ?? true) === false && $profile->user_id === $request->user()?->id) {
+            return response()->json(['message' => 'Você não pode desativar sua própria conta'], 422);
+        }
+
         $profile->update($data);
+
+        if (($data['is_active'] ?? true) === false) {
+            $profile->user?->tokens()->delete();
+        }
 
         AuditService::record('user.update', 'Profile', $id, $old, $profile->toArray());
 
@@ -74,7 +83,13 @@ class UserController extends Controller
     public function destroy(Request $request, $id): JsonResponse
     {
         $profile = Profile::findOrFail($id);
+
+        if ($profile->user_id === $request->user()?->id) {
+            return response()->json(['message' => 'Você não pode desativar sua própria conta'], 422);
+        }
+
         $profile->update(['is_active' => false]);
+        $profile->user?->tokens()->delete();
 
         AuditService::record('user.deactivate', 'Profile', $id, ['is_active' => true], ['is_active' => false]);
 

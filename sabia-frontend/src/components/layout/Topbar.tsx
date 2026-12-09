@@ -16,8 +16,10 @@ import { initials } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 
 export function Topbar({ onMenuClick }: { onMenuClick?: () => void }) {
-  const { user, clear } = useAuthStore()
-  const { mode, toggle } = useThemeStore()
+  const user = useAuthStore((s) => s.user)
+  const clear = useAuthStore((s) => s.clear)
+  const mode = useThemeStore((s) => s.mode)
+  const toggle = useThemeStore((s) => s.toggle)
   const navigate = useNavigate()
 
   const handleLogout = () => {
@@ -38,7 +40,7 @@ export function Topbar({ onMenuClick }: { onMenuClick?: () => void }) {
       </button>
 
       {/* Search */}
-      <div className="relative hidden flex-1 max-w-md sm:block">
+      <div className="relative hidden flex-1 max-w-xl sm:block">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         <input
           type="search"

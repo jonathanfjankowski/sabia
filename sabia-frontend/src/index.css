@@ -52,46 +52,46 @@
   }
 
   [data-theme='dark'] {
-    --primary: 15 100% 60%;
+    --primary: 16 100% 62%;
     --primary-foreground: 0 0% 100%;
     --primary-50: 12 30% 12%;
     --primary-100: 13 40% 18%;
     --primary-200: 13 55% 24%;
     --primary-300: 14 70% 35%;
     --primary-400: 15 85% 48%;
-    --primary-500: 15 100% 60%;
+    --primary-500: 16 100% 62%;
     --primary-600: 16 100% 68%;
     --primary-700: 17 100% 76%;
     --primary-800: 18 100% 84%;
     --primary-900: 20 100% 92%;
 
-    --secondary: 16 80% 50%;
+    --secondary: 16 80% 52%;
     --secondary-foreground: 0 0% 100%;
 
-    --background: 220 8% 7%;
-    --foreground: 220 8% 92%;
-    --card: 220 7% 10%;
-    --card-foreground: 220 8% 92%;
-    --popover: 220 7% 10%;
-    --popover-foreground: 220 8% 92%;
-    --muted: 220 6% 14%;
-    --muted-foreground: 220 5% 63%;
-    --accent: 220 6% 16%;
-    --accent-foreground: 220 6% 90%;
-    --destructive: 0 70% 55%;
+    --background: 222 14% 7%;
+    --foreground: 220 14% 94%;
+    --card: 222 13% 11%;
+    --card-foreground: 220 14% 94%;
+    --popover: 222 13% 12%;
+    --popover-foreground: 220 14% 94%;
+    --muted: 222 12% 16%;
+    --muted-foreground: 220 10% 72%;
+    --accent: 222 12% 18%;
+    --accent-foreground: 220 14% 96%;
+    --destructive: 0 76% 60%;
     --destructive-foreground: 0 0% 100%;
-    --success: 142 65% 48%;
-    --success-foreground: 0 0% 100%;
-    --warning: 38 92% 56%;
-    --warning-foreground: 220 8% 7%;
-    --border: 220 6% 18%;
-    --input: 220 6% 20%;
-    --ring: 15 100% 60%;
+    --success: 142 68% 52%;
+    --success-foreground: 222 20% 8%;
+    --warning: 38 92% 58%;
+    --warning-foreground: 222 20% 8%;
+    --border: 222 10% 21%;
+    --input: 222 10% 22%;
+    --ring: 16 100% 62%;
 
-    --sidebar: 220 8% 8%;
-    --sidebar-foreground: 220 8% 90%;
-    --sidebar-accent: 220 6% 13%;
-    --sidebar-border: 220 6% 15%;
+    --sidebar: 222 15% 9%;
+    --sidebar-foreground: 220 12% 92%;
+    --sidebar-accent: 222 12% 16%;
+    --sidebar-border: 222 10% 18%;
   }
 
   * {
@@ -111,14 +111,10 @@
     font-feature-settings: 'cv11', 'ss01', 'ss03';
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    cursor: default;
   }
 
-  /* Forçar cursor padrão do Windows em todos os elementos */
-  button, a, input, select, textarea, [role="button"],
-  input[type="text"], input[type="email"], input[type="password"], input[type="search"],
-  input[type="url"], [contenteditable="true"] {
-    cursor: default;
+  button, a, [role="button"] {
+    cursor: pointer;
   }
 
   ::selection {
@@ -321,5 +317,25 @@
   }
   .md-content input[type='checkbox'] {
     @apply mr-2;
+  }
+
+  /* Ensure @tailwindcss/typography .prose respects theme foreground/dark mode */
+  .prose {
+    --tw-prose-body: hsl(var(--foreground));
+    --tw-prose-headings: hsl(var(--foreground));
+    --tw-prose-lead: hsl(var(--muted-foreground));
+    --tw-prose-links: hsl(var(--primary));
+    --tw-prose-bold: hsl(var(--foreground));
+    --tw-prose-counters: hsl(var(--muted-foreground));
+    --tw-prose-bullets: hsl(var(--muted-foreground));
+    --tw-prose-hr: hsl(var(--border));
+    --tw-prose-quotes: hsl(var(--foreground));
+    --tw-prose-quote-borders: hsl(var(--primary) / 0.5);
+    --tw-prose-captions: hsl(var(--muted-foreground));
+    --tw-prose-code: hsl(var(--foreground));
+    --tw-prose-pre-code: #f4f4f5;
+    --tw-prose-pre-bg: #18181b;
+    --tw-prose-th-borders: hsl(var(--border));
+    --tw-prose-td-borders: hsl(var(--border));
   }
 }

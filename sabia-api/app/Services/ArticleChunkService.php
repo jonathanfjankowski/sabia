@@ -148,6 +148,7 @@ class ArticleChunkService
             return $this->splitByCharacters($content, $chunkSize, $overlap);
         }
 
+        $overlap = min($overlap, max(0, $chunkSize - 1));
         $chunks = [];
         $current = '';
         $buffer = '';
@@ -193,6 +194,7 @@ class ArticleChunkService
             return [$text];
         }
 
+        $overlap = min($overlap, max(0, $chunkSize - 1));
         $chunks = [];
         $start = 0;
         $len = Str::length($text);

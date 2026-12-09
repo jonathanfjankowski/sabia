@@ -76,8 +76,6 @@ export function Users() {
     <div className="space-y-6">
       <PageHeader
         title="Usuários"
-        description="Gestão de perfis e permissões"
-        icon={<UsersIcon className="h-5 w-5" />}
         actions={
           <Button onClick={() => setCreating(true)}>
             <Plus className="h-4 w-4" />

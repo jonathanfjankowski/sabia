@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\ProcessArticleChunksJob;
 use App\Models\Article;
 use App\Models\ArticleSuggestion;
 use App\Services\ArticleChunkService;
@@ -148,8 +149,8 @@ class ArticleSuggestionController extends Controller
                 'created_by' => $profile->id,
             ]);
 
-            // Processa chunks + embeddings
-            $this->chunkService->process($article);
+            // Processa chunks + embeddings em fila (após commit da transação)
+            ProcessArticleChunksJob::dispatch($article->id)->afterCommit();
 
             // Atualiza sugestão
             $suggestion->update([
@@ -202,7 +203,7 @@ class ArticleSuggestionController extends Controller
                 'created_by' => $profile->id,
             ]);
 
-            $this->chunkService->process($article);
+            ProcessArticleChunksJob::dispatch($article->id)->afterCommit();
 
             $suggestion->update([
                 'status' => 'published',

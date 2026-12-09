@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\ProcessArticleChunksJob;
 use App\Models\AiSettings;
 use App\Models\Article;
 use App\Models\ArticleVersion;
@@ -37,7 +38,8 @@ class ArticleController extends Controller
             $query->where('category_id', (int) $cat);
         }
 
-        $articles = $query->with(['category', 'createdBy'])->get($this->listColumns());
+        $limit = min(max((int) $request->query('limit', 200), 1), 500);
+        $articles = $query->with(['category', 'createdBy'])->limit($limit)->get($this->listColumns());
 
         return response()->json($articles);
     }
@@ -65,14 +67,17 @@ class ArticleController extends Controller
             $query->where('status', $status);
         }
 
-        $articles = $query->with(['category', 'createdBy'])->get($this->listColumns());
+        $limit = min(max((int) $request->query('limit', 200), 1), 500);
+        $articles = $query->with(['category', 'createdBy'])->limit($limit)->get($this->listColumns());
 
         return response()->json($articles);
     }
 
     public function show(Request $request, string $slug): JsonResponse
     {
-        $article = Article::where('slug', $slug)->orWhere('id', (int) $slug)->firstOrFail();
+        $article = Article::where('slug', $slug)
+            ->when(ctype_digit($slug), fn ($q) => $q->orWhere('id', (int) $slug))
+            ->firstOrFail();
 
         $level = $request->user()?->tokenCan('widget') ? 'public' : 'internal';
         if ($article->status !== 'active') {
@@ -100,8 +105,8 @@ class ArticleController extends Controller
 
     public function related(Request $request, $id): JsonResponse
     {
-        $article = Article::findOrFail($id);
         $level = $request->user()?->tokenCan('widget') ? 'public' : 'internal';
+        $article = Article::active()->forAccessLevel($level)->findOrFail($id);
 
         $related = Article::query()
             ->active()
@@ -138,8 +143,9 @@ class ArticleController extends Controller
 
     public function feedback(Request $request, $id): JsonResponse
     {
-        $article = Article::findOrFail($id);
-        $helpful = (bool) $request->query('helpful', true);
+        $level = $request->user()?->tokenCan('widget') ? 'public' : 'internal';
+        $article = Article::active()->forAccessLevel($level)->findOrFail($id);
+        $helpful = $request->boolean('helpful', true);
         $article->registerFeedback($helpful);
 
         return response()->json([
@@ -166,8 +172,8 @@ class ArticleController extends Controller
 
         $article = Article::create($data);
 
-        // Gera chunks + embeddings via service
-        $this->chunkService->process($article);
+        // Gera chunks + embeddings em fila
+        ProcessArticleChunksJob::dispatch($article->id);
 
         AuditService::record('article.create', 'article', (string) $article->id, null, $article->only(['title', 'slug', 'status', 'access_level']));
 
@@ -191,11 +197,11 @@ class ArticleController extends Controller
         $article->fill($data);
         $original = $article->only(['title', 'status', 'access_level']);
 
-        // Incrementa versão na mudança de conteúdo (só se content foi enviado)
+        // Armazena o conteúdo anterior na versão atual antes de incrementar
         if (array_key_exists('content', $data) && $data['content'] !== $oldContent) {
             ArticleVersion::create([
                 'article_id' => $article->id,
-                'version' => $article->version + 1,
+                'version' => $article->version,
                 'content' => $oldContent,
                 'edited_by' => $request->user()->profile?->id,
             ]);
@@ -205,7 +211,7 @@ class ArticleController extends Controller
         $article->save();
 
         if (array_key_exists('content', $data)) {
-            $this->chunkService->process($article);
+            ProcessArticleChunksJob::dispatch($article->id);
         }
 
         AuditService::record('article.update', 'article', (string) $article->id, $original, $article->only(['title', 'status', 'access_level']));
@@ -246,22 +252,24 @@ class ArticleController extends Controller
             ->firstOrFail();
 
         $oldContent = $article->content;
-        $article->content = $av->content;
-        $article->save();
+        $currentVersion = $article->version;
 
         // Armazena versão atual como snapshot antes de reverter
         if ($oldContent !== $av->content) {
             ArticleVersion::create([
                 'article_id' => $article->id,
-                'version' => $article->version + 1,
+                'version' => $currentVersion,
                 'content' => $oldContent,
                 'edited_by' => $request->user()->profile?->id,
             ]);
-            $article->increment('version');
+            $article->version = $currentVersion + 1;
         }
 
-        // Reprocessa chunks com conteúdo revertido
-        $this->chunkService->process($article);
+        $article->content = $av->content;
+        $article->save();
+
+        // Reprocessa chunks em fila com conteúdo revertido
+        ProcessArticleChunksJob::dispatch($article->id);
 
         return response()->json($article);
     }
@@ -279,7 +287,7 @@ class ArticleController extends Controller
         $data['created_at'] = now();
 
         $article = Article::create($data);
-        $this->chunkService->process($article);
+        ProcessArticleChunksJob::dispatch($article->id);
 
         return response()->json($article->load('category', 'createdBy'), 201);
     }
@@ -289,7 +297,7 @@ class ArticleController extends Controller
         $request->validate([
             'content' => 'required|string',
             'chunk_size' => 'integer|min:100|max:2000',
-            'chunk_overlap' => 'integer|min:0|max:500',
+            'chunk_overlap' => 'integer|min:0|max:500|lt:chunk_size',
         ]);
 
         // Use settings or provided values
@@ -336,7 +344,7 @@ class ArticleController extends Controller
             return response()->json(['message' => 'Tipo de arquivo inválido'], 422);
         }
 
-        $ext = $file->getClientOriginalExtension() ?: 'png';
+        $ext = $file->guessExtension() ?: $file->getClientOriginalExtension() ?: 'png';
         $name = Str::random(20).'.'.preg_replace('/[^a-z0-9]/i', '', $ext);
         $path = $file->storeAs('articles/'.date('Y/m'), $name, 'public');
 

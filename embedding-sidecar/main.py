@@ -3,6 +3,7 @@
 Ver docs/arquitetura.md (seção "Embedding sidecar") para arquitetura e deploy.
 """
 
+import hmac
 import os
 
 from fastapi import Depends, FastAPI, Header, HTTPException
@@ -17,22 +18,27 @@ model = SentenceTransformer("BAAI/bge-m3")
 MAX_TEXT_CHARS = 32_000
 MAX_BATCH_ITEMS = 64
 
-# Token compartilhado opcional (env EMBEDDING_SIDECAR_TOKEN). Quando
-# definido, /embed* exige `Authorization: Bearer <token>`.
+# Token compartilhado (env EMBEDDING_SIDECAR_TOKEN). Quando definido (ou quando
+# REQUIRE_SIDECAR_TOKEN=true), /embed* exige `Authorization: Bearer <token>`.
 API_TOKEN = os.environ.get("EMBEDDING_SIDECAR_TOKEN")
+REQUIRE_TOKEN = os.environ.get("REQUIRE_SIDECAR_TOKEN", "").lower() == "true"
 
 
 def require_token(authorization: str | None = Header(default=None)) -> None:
-    if API_TOKEN and authorization != f"Bearer {API_TOKEN}":
+    if not API_TOKEN:
+        if REQUIRE_TOKEN:
+            raise HTTPException(status_code=503, detail="sidecar token not configured")
+        return
+    if not hmac.compare_digest(authorization or "", f"Bearer {API_TOKEN}"):
         raise HTTPException(status_code=401, detail="unauthorized")
 
 
 class EmbedRequest(BaseModel):
-    text: str = Field(max_length=MAX_TEXT_CHARS)
+    text: str = Field(min_length=1, max_length=MAX_TEXT_CHARS)
 
 
 class EmbedBatchRequest(BaseModel):
-    texts: list[str] = Field(max_length=MAX_BATCH_ITEMS)
+    texts: list[str] = Field(min_length=1, max_length=MAX_BATCH_ITEMS)
 
     @field_validator("texts")
     @classmethod

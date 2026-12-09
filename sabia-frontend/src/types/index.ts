@@ -218,4 +218,9 @@ export interface HealthStatus {
   teams_last_status?: 'success' | 'failed'
   maintenance_mode: boolean
   recent_critical_errors: SystemLog[]
+  rag_metrics?: {
+    high: number
+    low: number
+    none: number
+  }
 }

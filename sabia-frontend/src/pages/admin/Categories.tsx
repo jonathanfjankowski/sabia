@@ -56,8 +56,6 @@ export function Categories() {
     <div className="space-y-6">
       <PageHeader
         title="Categorias"
-        description="Organize os artigos por tema"
-        icon={<Folder className="h-5 w-5" />}
         actions={
           <Button onClick={() => setCreating(true)}>
             <Plus className="h-4 w-4" />
