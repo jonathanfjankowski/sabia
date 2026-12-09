@@ -293,47 +293,39 @@ export function ArticleForm({
   const backPath = isSuggestionMode ? '/article-suggestions' : '/admin/articles'
 
   return (
-    <div className="flex flex-col min-h-[calc(100vh-4rem)] bg-background">
-      {/* Top bar */}
-      <div className="sticky top-0 z-20 bg-background/95 backdrop-blur border-b border-border">
-        <div className="flex items-center justify-between h-14 px-4 sm:px-6 gap-4">
-          {/* Left: back + breadcrumb */}
-          <div className="flex items-center gap-2.5 min-w-0">
+    <div className="space-y-4">
+      {/* Inline page header + actions */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {/* Left: back + title + status */}
+        <div className="flex items-center gap-2.5 min-w-0">
+          {!onCancel && (
             <Link
               to={backPath}
               className="flex items-center justify-center h-8 w-8 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors shrink-0"
+              title="Voltar"
             >
               <ArrowLeft className="h-4 w-4" />
             </Link>
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="text-sm text-muted-foreground hidden sm:inline truncate">
-                {isSuggestionMode ? 'Sugestões' : 'Artigos'}
-              </span>
-              <span className="text-muted-foreground/40 hidden sm:inline">/</span>
-              <span className="text-sm font-medium truncate">{pageTitle}</span>
-            </div>
-          </div>
+          )}
+          <h1 className="text-xl font-bold tracking-tight truncate">{pageTitle}</h1>
+          <Badge
+            variant={statusConfig.variant}
+            className={cn('text-xs font-medium border shrink-0', statusConfig.className)}
+          >
+            {statusConfig.label}
+          </Badge>
+          {lastSavedAt && saveState !== 'saving' && (
+            <span className="text-xs text-muted-foreground hidden md:inline">
+              Salvo {formatDateTime(lastSavedAt)}
+            </span>
+          )}
+          {isDirty && saveState !== 'saving' && (
+            <span className="text-xs text-amber-600 dark:text-amber-400 hidden md:inline">Alterações não salvas</span>
+          )}
+        </div>
 
-          {/* Center: status + save indicator */}
-          <div className="flex items-center gap-3">
-            <Badge
-              variant={statusConfig.variant}
-              className={cn('text-xs font-medium border', statusConfig.className)}
-            >
-              {statusConfig.label}
-            </Badge>
-            {lastSavedAt && saveState !== 'saving' && (
-              <span className="text-xs text-muted-foreground hidden md:inline">
-                Salvo {formatDateTime(lastSavedAt)}
-              </span>
-            )}
-            {isDirty && saveState !== 'saving' && (
-              <span className="text-xs text-amber-600 dark:text-amber-400 hidden md:inline">Alterações não salvas</span>
-            )}
-          </div>
-
-          {/* Right: actions */}
-          <div className="flex items-center gap-2 shrink-0">
+        {/* Right: actions */}
+        <div className="flex items-center gap-2 shrink-0">
             <Button
               type="button"
               variant="ghost"
@@ -398,12 +390,11 @@ export function ArticleForm({
                 )}
               </>
             )}
-          </div>
         </div>
       </div>
 
       {/* Body */}
-      <div className="flex-1 px-4 sm:px-6 py-4 w-full">
+      <div className="w-full">
         <div className={cn('grid gap-6 items-start', showSidebar ? 'lg:grid-cols-[1fr_320px]' : 'grid-cols-1')}>
 
           {/* Main content */}
@@ -437,7 +428,7 @@ export function ArticleForm({
 
           {/* Sidebar */}
           {showSidebar && (
-          <aside className="space-y-4 lg:sticky lg:top-[4.5rem]">
+          <aside className="space-y-4 lg:sticky lg:top-4">
 
             {/* Properties card */}
             <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden">
@@ -621,7 +612,6 @@ export function ArticleForm({
           </aside>
           )}
         </div>
-      </div>
     </div>
   )
 }

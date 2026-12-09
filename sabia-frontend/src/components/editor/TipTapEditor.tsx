@@ -696,7 +696,7 @@ function Toolbar({ editor, sticky = false }: { editor: Editor | null; sticky?: b
     <div
       className={cn(
         'flex flex-wrap items-center gap-1 rounded-t-lg border border-input bg-muted/60 backdrop-blur px-3 py-2',
-        sticky && 'sticky top-14 z-10',
+        sticky && 'sticky top-0 z-10',
       )}
     >
       {tools.map((t, i) => (
