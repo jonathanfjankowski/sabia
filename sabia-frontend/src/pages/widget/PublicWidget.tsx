@@ -10,7 +10,6 @@ import type { WidgetSettings, BrandSettings, Message } from '@/types'
 import { useBrandStore } from '@/stores/brand'
 import { cn, formatTime } from '@/lib/utils'
 import { MarkdownRenderer } from '@/components/common/MarkdownRenderer'
-import { Link } from 'react-router-dom'
 
 function createSessionId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -254,7 +253,7 @@ export function PublicWidget() {
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-background sm:p-6">
-      <div className="flex h-screen w-full flex-col bg-card sm:h-[680px] sm:max-w-xl sm:rounded-xl sm:border sm:border-border">
+      <div className="flex h-screen w-full flex-col bg-card sm:h-[calc(100vh-3rem)] sm:max-w-4xl sm:rounded-xl sm:border sm:border-border">
         {/* Header */}
         <header className="flex items-center justify-between border-b border-border px-4 py-3">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -278,12 +277,6 @@ export function PublicWidget() {
                 <span>Limpar</span>
               </button>
             )}
-            <Link
-              to="/login"
-              className="rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-            >
-              Entrar
-            </Link>
           </div>
         </header>
 
