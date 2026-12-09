@@ -411,7 +411,9 @@ class VectorSearchService
     }
 
     /**
-     * Extrai imagens Markdown únicas de um artigo (e normaliza eventuais <img> HTML).
+     * Extrai imagens Markdown únicas de um artigo (e normaliza eventuais <img> HTML),
+     * preservando um trecho do texto imediatamente anterior para que a IA associe
+     * cada imagem ao passo correto.
      *
      * @return array<int, string>
      */
@@ -421,20 +423,58 @@ class VectorSearchService
             return [];
         }
 
-        $images = [];
-        if (preg_match_all('/!\[[^\]]*\]\([^)\s]+\)/', $content, $mdMatches)) {
-            foreach ($mdMatches[0] as $img) {
-                $images[] = $img;
+        $imagesByUrl = [];
+
+        if (preg_match_all('/!\[[^\]]*\]\(([^)\s]+)\)/', $content, $mdMatches, PREG_OFFSET_CAPTURE)) {
+            foreach ($mdMatches[0] as $i => [$fullTag, $offset]) {
+                $url = $mdMatches[1][$i][0] ?? '';
+                if ($url === '' || isset($imagesByUrl[$url])) {
+                    continue;
+                }
+                $snippet = $this->extractImageContextSnippet($content, (int) $offset);
+                $imagesByUrl[$url] = $snippet !== ''
+                    ? $fullTag.' (referente a: "'.$snippet.'")'
+                    : $fullTag;
             }
         }
 
-        if (preg_match_all('/<img[^>]+src=["\']([^"\']+)["\'][^>]*>/i', $content, $htmlMatches)) {
-            foreach ($htmlMatches[1] as $src) {
-                $images[] = '![Imagem]('.$src.')';
+        if (preg_match_all('/<img[^>]+src=["\']([^"\']+)["\'][^>]*>/i', $content, $htmlMatches, PREG_OFFSET_CAPTURE)) {
+            foreach ($htmlMatches[1] as $i => [$src, $offset]) {
+                if ($src === '' || isset($imagesByUrl[$src])) {
+                    continue;
+                }
+                $snippet = $this->extractImageContextSnippet($content, (int) $offset);
+                $tag = '![Imagem]('.$src.')';
+                $imagesByUrl[$src] = $snippet !== ''
+                    ? $tag.' (referente a: "'.$snippet.'")'
+                    : $tag;
             }
         }
 
-        return array_values(array_unique($images));
+        return array_values($imagesByUrl);
+    }
+
+    /** Extrai ~110 caracteres de texto limpo imediatamente anteriores à imagem. */
+    private function extractImageContextSnippet(string $content, int $offset): string
+    {
+        if ($offset <= 0) {
+            return '';
+        }
+
+        $before = substr($content, max(0, $offset - 350), min($offset, 350));
+        $before = (string) preg_replace('/!\[[^\]]*\]\([^)]*\)/', '', $before);
+        $before = (string) preg_replace('/<[^>]+>/', '', $before);
+        $before = trim((string) preg_replace('/\s+/', ' ', $before));
+
+        if ($before === '') {
+            return '';
+        }
+
+        if (mb_strlen($before) > 110) {
+            $before = '...'.ltrim(mb_substr($before, -110));
+        }
+
+        return str_replace('"', "'", $before);
     }
 
     /**
