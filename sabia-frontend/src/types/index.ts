@@ -44,12 +44,14 @@ export interface Profile {
 
 export interface Category {
   id: number
+  parent_id?: number | null
   name: string
   slug: string
   description?: string
   color: string
   icon: string
   sort_order: number
+  articles_count?: number
   created_at: string
   updated_at: string
 }
