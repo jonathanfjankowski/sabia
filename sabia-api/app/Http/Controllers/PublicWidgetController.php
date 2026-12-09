@@ -151,7 +151,7 @@ class PublicWidgetController extends Controller
         ]);
 
         $searchResults = $this->vectorSearch->search($embedding, $ragTopN, 'public', $searchQuery);
-        $context = $this->vectorSearch->formatContext($searchResults);
+        $context = $this->vectorSearch->formatContextWithRelated($searchResults, $embedding, 'public', $searchQuery);
         $confidenceLevel = $this->vectorSearch->estimateConfidence($searchResults, (float) $aiSettings->confidence_threshold);
         $sources = $this->vectorSearch->extractSources($searchResults);
 

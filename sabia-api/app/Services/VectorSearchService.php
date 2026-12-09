@@ -51,84 +51,7 @@ class VectorSearchService
         $cleanQuery = trim((string) $queryText);
 
         if ($cleanQuery !== '') {
-            preg_match_all('/\b\d{2,6}\b/', $cleanQuery, $codeMatches);
-            $codes = array_values(array_unique($codeMatches[0] ?? []));
-            $codeBoostSql = '0';
-            $codeBindings = [];
-            $codeUnionSql = '';
-            $codeUnionBindings = [];
-
-            if ($codes !== []) {
-                $codeRegex = '\m('.implode('|', $codes).')\M';
-                $codeBoostSql = '(CASE WHEN c.title ~* ? THEN 0.35 ELSE 0 END + CASE WHEN c.content ~* ? THEN 0.15 ELSE 0 END)';
-                $codeBindings = [$codeRegex, $codeRegex];
-                $codeUnionSql = <<<SQL
-                    UNION
-                    (
-                        SELECT
-                            ac.id,
-                            ac.content,
-                            ac.article_id,
-                            a.title,
-                            (1 - (ac.embedding <=> ?::vector)) AS similarity
-                        FROM article_chunks ac
-                        JOIN articles a ON a.id = ac.article_id
-                        WHERE a.status = 'active'
-                          {$accessFilter}
-                          AND a.title ~* ?
-                        LIMIT 20
-                    )
-                SQL;
-                $codeUnionBindings = [$vector, $codeRegex];
-            }
-
-            $isErrorQuery = $codes !== [] || (bool) preg_match('/\b(rejei\w*|erro\w*|falha\w*|bloque\w*|inval\w*|invál\w*)\b/iu', $cleanQuery);
-            $intentAdjustSql = $isErrorQuery
-                ? '0'
-                : "(CASE WHEN c.title ~* '^\\d+\\s*[-–]\\s*rejei' THEN -0.08 ELSE 0 END)";
-
-            $expandedTerms = $this->expandQueryTerms($cleanQuery);
-
-            $sql = <<<SQL
-                WITH candidates AS (
-                    (
-                        SELECT
-                            ac.id,
-                            ac.content,
-                            ac.article_id,
-                            a.title,
-                            (1 - (ac.embedding <=> ?::vector)) AS similarity
-                        FROM article_chunks ac
-                        JOIN articles a ON a.id = ac.article_id
-                        WHERE a.status = 'active'
-                          {$accessFilter}
-                        ORDER BY ac.embedding <=> ?::vector
-                        LIMIT 60
-                    )
-                    {$codeUnionSql}
-                )
-                SELECT
-                    c.id,
-                    c.content,
-                    c.article_id,
-                    c.title,
-                    c.similarity,
-                    (
-                        0.70 * c.similarity
-                        + 0.30 * COALESCE(ts_rank(
-                            setweight(to_tsvector('portuguese', coalesce(c.title, '')), 'A')
-                            || setweight(to_tsvector('portuguese', coalesce(c.content, '')), 'B'),
-                            NULLIF(replace(plainto_tsquery('portuguese', ?)::text, ' & ', ' | '), '')::tsquery,
-                            32
-                        ), 0)
-                        + {$codeBoostSql}
-                        + {$intentAdjustSql}
-                    ) AS hybrid_score
-                FROM candidates c
-                ORDER BY hybrid_score DESC
-                LIMIT ?
-            SQL;
-            $bindings = array_merge([$vector, $vector], $codeUnionBindings, [$expandedTerms], $codeBindings, [$topN]);
+            [$sql, $bindings] = $this->buildHybridQuery($vector, $accessFilter, $cleanQuery, $topN);
         } else {
             $sql = <<<SQL
                 SELECT
@@ -220,9 +143,12 @@ class VectorSearchService
 
     /**
      * Formata chunks para injeção no system prompt, incluindo imagens
-     * presentes nos artigos referenciados.
+     * presentes nos artigos referenciados e títulos de outros artigos
+     * relacionados quando houver múltiplas variantes na base.
+     *
+     * @param  array<int, string>  $relatedTitles
      */
-    public function formatContext(array $results): string
+    public function formatContext(array $results, array $relatedTitles = []): string
     {
         if (empty($results)) {
             return '(Sem artigos relevantes na base de conhecimento.)';
@@ -241,7 +167,7 @@ class VectorSearchService
 
         $seenImagesForArticle = [];
 
-        return collect($results)
+        $formatted = collect($results)
             ->map(function ($r) use ($articlesContent, &$seenImagesForArticle) {
                 $block = '[relevância: '.round($r['similarity'], 3).($r['title'] ? ' | artigo: '.$r['title'] : '')."]\n".$r['content'];
 
@@ -257,6 +183,231 @@ class VectorSearchService
                 return $block;
             })
             ->implode("\n\n---\n\n");
+
+        if ($relatedTitles !== []) {
+            $formatted .= "\n\n---\n\n[Outros artigos relacionados disponíveis na base de conhecimento (use estes títulos para listar opções quando a pergunta for ampla):\n- ".implode("\n- ", $relatedTitles).']';
+        }
+
+        return $formatted;
+    }
+
+    /**
+     * Formata o contexto já buscando títulos de outros artigos relacionados
+     * que não couberam no top-N de chunks, para ajudar na desambiguação.
+     */
+    public function formatContextWithRelated(array $results, array $embedding, string $accessLevel = 'internal', ?string $queryText = null): string
+    {
+        $topScore = (float) ($results[0]['similarity'] ?? 0.0);
+        $excludeIds = array_values(array_unique(array_filter(array_column($results, 'article_id'))));
+
+        $relatedTitles = $topScore > 0
+            ? $this->searchRelatedTitles($embedding, $accessLevel, $queryText, $excludeIds, max(0.35, $topScore - 0.18), 12)
+            : [];
+
+        return $this->formatContext($results, $relatedTitles);
+    }
+
+    /**
+     * Retorna títulos de artigos distintos relevantes além dos já incluídos no top-N.
+     *
+     * @param  array<float>  $embedding
+     * @param  array<int>  $excludeArticleIds
+     * @return array<int, string>
+     */
+    public function searchRelatedTitles(
+        array $embedding,
+        string $accessLevel = 'internal',
+        ?string $queryText = null,
+        array $excludeArticleIds = [],
+        float $minSimilarity = 0.35,
+        int $limit = 12,
+    ): array {
+        if (empty($embedding)) {
+            return [];
+        }
+
+        $cleanQuery = trim((string) $queryText);
+        if ($cleanQuery === '') {
+            return [];
+        }
+
+        $vector = '['.implode(',', $embedding).']';
+        $accessFilter = $accessLevel === 'public' ? "AND a.access_level = 'public'" : '';
+
+        [$sql, $bindings] = $this->buildHybridQuery(
+            $vector,
+            $accessFilter,
+            $cleanQuery,
+            $limit,
+            $excludeArticleIds,
+            $minSimilarity,
+            true,
+        );
+
+        try {
+            $rows = DB::select($sql, $bindings);
+
+            return array_values(array_filter(array_map(
+                fn ($r) => trim((string) ($r->title ?? '')),
+                $rows,
+            )));
+        } catch (\Throwable) {
+            return [];
+        }
+    }
+
+    /**
+     * Monta a query híbrida (vetorial + lexical + ajuste de intenção).
+     *
+     * @param  array<int>  $excludeArticleIds
+     * @return array{0: string, 1: array<int, mixed>}
+     */
+    private function buildHybridQuery(
+        string $vector,
+        string $accessFilter,
+        string $cleanQuery,
+        int $limit,
+        array $excludeArticleIds = [],
+        float $minSimilarity = 0.0,
+        bool $groupByArticle = false,
+    ): array {
+        preg_match_all('/\b\d{2,6}\b/', $cleanQuery, $codeMatches);
+        $codes = array_values(array_unique($codeMatches[0] ?? []));
+        $codeBoostSql = '0';
+        $codeBindings = [];
+        $codeUnionSql = '';
+        $codeUnionBindings = [];
+
+        if ($codes !== []) {
+            $codeRegex = '\m('.implode('|', $codes).')\M';
+            $codeBoostSql = '(CASE WHEN c.title ~* ? THEN 0.35 ELSE 0 END + CASE WHEN c.content ~* ? THEN 0.15 ELSE 0 END)';
+            $codeBindings = [$codeRegex, $codeRegex];
+            $codeUnionSql = <<<SQL
+                UNION
+                (
+                    SELECT
+                        ac.id,
+                        ac.content,
+                        ac.article_id,
+                        a.title,
+                        (1 - (ac.embedding <=> ?::vector)) AS similarity
+                    FROM article_chunks ac
+                    JOIN articles a ON a.id = ac.article_id
+                    WHERE a.status = 'active'
+                      {$accessFilter}
+                      AND a.title ~* ?
+                    LIMIT 20
+                )
+            SQL;
+            $codeUnionBindings = [$vector, $codeRegex];
+        }
+
+        $isErrorQuery = $codes !== [] || (bool) preg_match('/\b(rejei\w*|erro\w*|falha\w*|bloque\w*|inval\w*|invál\w*)\b/iu', $cleanQuery);
+        $intentAdjustSql = $isErrorQuery
+            ? '0'
+            : "(CASE WHEN c.title ~* '^\\d+\\s*[-–]\\s*rejei' THEN -0.08 ELSE 0 END)";
+
+        $expandedTerms = $this->expandQueryTerms($cleanQuery);
+
+        $hybridExpr = <<<SQL
+            (
+                0.70 * c.similarity
+                + 0.30 * COALESCE(ts_rank(
+                    setweight(to_tsvector('portuguese', coalesce(c.title, '')), 'A')
+                    || setweight(to_tsvector('portuguese', coalesce(c.content, '')), 'B'),
+                    NULLIF(replace(plainto_tsquery('portuguese', ?)::text, ' & ', ' | '), '')::tsquery,
+                    32
+                ), 0)
+                + {$codeBoostSql}
+                + {$intentAdjustSql}
+            )
+        SQL;
+
+        if (! $groupByArticle) {
+            $sql = <<<SQL
+                WITH candidates AS (
+                    (
+                        SELECT
+                            ac.id,
+                            ac.content,
+                            ac.article_id,
+                            a.title,
+                            (1 - (ac.embedding <=> ?::vector)) AS similarity
+                        FROM article_chunks ac
+                        JOIN articles a ON a.id = ac.article_id
+                        WHERE a.status = 'active'
+                          {$accessFilter}
+                        ORDER BY ac.embedding <=> ?::vector
+                        LIMIT 60
+                    )
+                    {$codeUnionSql}
+                )
+                SELECT
+                    c.id,
+                    c.content,
+                    c.article_id,
+                    c.title,
+                    c.similarity,
+                    {$hybridExpr} AS hybrid_score
+                FROM candidates c
+                ORDER BY hybrid_score DESC
+                LIMIT ?
+            SQL;
+            $bindings = array_merge([$vector, $vector], $codeUnionBindings, [$expandedTerms], $codeBindings, [$limit]);
+
+            return [$sql, $bindings];
+        }
+
+        $excludeSql = '';
+        $excludeBindings = [];
+        if ($excludeArticleIds !== []) {
+            $placeholders = implode(',', array_fill(0, count($excludeArticleIds), '?'));
+            $excludeSql = "AND c.article_id NOT IN ({$placeholders})";
+            $excludeBindings = array_map('intval', $excludeArticleIds);
+        }
+
+        $sql = <<<SQL
+            WITH candidates AS (
+                (
+                    SELECT
+                        ac.id,
+                        ac.content,
+                        ac.article_id,
+                        a.title,
+                        (1 - (ac.embedding <=> ?::vector)) AS similarity
+                    FROM article_chunks ac
+                    JOIN articles a ON a.id = ac.article_id
+                    WHERE a.status = 'active'
+                      {$accessFilter}
+                    ORDER BY ac.embedding <=> ?::vector
+                    LIMIT 60
+                )
+                {$codeUnionSql}
+            )
+            SELECT
+                c.article_id,
+                c.title,
+                MAX(c.similarity) AS max_similarity,
+                MAX({$hybridExpr}) AS max_score
+            FROM candidates c
+            WHERE c.title IS NOT NULL
+              AND c.title <> ''
+              {$excludeSql}
+            GROUP BY c.article_id, c.title
+            HAVING MAX(c.similarity) >= ?
+            ORDER BY max_score DESC
+            LIMIT ?
+        SQL;
+        $bindings = array_merge(
+            [$vector, $vector],
+            $codeUnionBindings,
+            [$expandedTerms],
+            $codeBindings,
+            $excludeBindings,
+            [$minSimilarity, $limit],
+        );
+
+        return [$sql, $bindings];
     }
 
     /**

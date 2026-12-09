@@ -113,7 +113,7 @@ class ChatController extends Controller
 
         // 5) RAG: vector search (pgvector nativo) com contexto da conversa
         $searchResults = $this->vectorSearch->search($embedding, $ragTopN, 'internal', $searchQuery);
-        $context = $this->vectorSearch->formatContext($searchResults);
+        $context = $this->vectorSearch->formatContextWithRelated($searchResults, $embedding, 'internal', $searchQuery);
         $confidenceLevel = $this->vectorSearch->estimateConfidence($searchResults, $confidenceThreshold);
         $sources = $this->vectorSearch->extractSources($searchResults);
 
