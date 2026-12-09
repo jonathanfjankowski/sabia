@@ -15,7 +15,7 @@ import {
   ChevronDown,
 } from 'lucide-react'
 import { api } from '@/lib/api'
-import type { Article, Category, ArticleVersion, AccessLevel, ArticleStatus } from '@/types'
+import type { Article, ArticleSuggestion, Category, ArticleVersion, AccessLevel, ArticleStatus } from '@/types'
 import { TipTapEditor } from '@/components/editor/TipTapEditor'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -35,22 +35,12 @@ import { formatDateTime } from '@/lib/utils'
 import { cn } from '@/lib/utils'
 
 type SaveState = 'idle' | 'saving' | 'saved'
-type ArticleFormMode = 'create' | 'edit' | 'suggestion-create' | 'suggestion-review'
+type ArticleFormMode = 'create' | 'edit' | 'suggestion-create' | 'suggestion-edit' | 'suggestion-review'
 
 interface ArticleFormProps {
   mode: ArticleFormMode
   id?: string
-  initialSuggestion?: {
-    id: string
-    title: string
-    summary: string
-    content: string
-    category_id: number | null
-    access_level: 'public' | 'internal'
-    status: string
-    suggested_by: { full_name: string }
-    review_notes: string | null
-  }
+  initialSuggestion?: ArticleSuggestion
   onSaved?: (articleId: string) => void
   onCancel?: () => void
   title?: string

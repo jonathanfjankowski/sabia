@@ -396,22 +396,9 @@ export function Chat() {
                 <span className={cn(overLimit && 'font-medium text-destructive')}>
                   {charCount}/{maxChars}
                 </span>
-                <span className="hidden items-center gap-1 sm:flex">
-                  <Paperclip className="h-3 w-3" />
-                  {images.length}/5
-                </span>
               </div>
             </div>
           </div>
-
-          {isDragging && (
-            <div className="absolute inset-0 z-30 flex items-center justify-center bg-primary/10 backdrop-blur-sm">
-              <div className="flex flex-col items-center gap-2 rounded-xl border-2 border-dashed border-primary bg-card/80 px-8 py-6 shadow-xl">
-                <Paperclip className="h-6 w-6 text-primary" />
-                <p className="text-xs font-medium">Solte as imagens aqui</p>
-              </div>
-            </div>
-          )}
 
           {/* Painel de histórico de conversas */}
           {historyOpen && (

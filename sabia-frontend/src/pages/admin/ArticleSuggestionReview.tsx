@@ -223,7 +223,7 @@ export function ArticleSuggestionReview() {
             <DialogTitle>Aprovar sugestão com edição</DialogTitle>
           </DialogHeader>
           <ArticleForm
-            mode="review"
+            mode="suggestion-review"
             id={id}
             initialSuggestion={suggestion}
             categories={categories}
