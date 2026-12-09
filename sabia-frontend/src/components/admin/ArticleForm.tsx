@@ -17,6 +17,7 @@ import {
 import { api } from '@/lib/api'
 import type { Article, ArticleSuggestion, Category, ArticleVersion, AccessLevel, ArticleStatus } from '@/types'
 import { TipTapEditor } from '@/components/editor/TipTapEditor'
+import { CategoryCombobox } from '@/components/admin/CategoryCombobox'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -453,29 +454,14 @@ export function ArticleForm({
               {/* Category */}
               <div className="px-5 py-4 space-y-2">
                 <Label htmlFor="category" className="text-xs font-medium text-muted-foreground">Categoria</Label>
-                <Select
-                  value={categoryId?.toString() ?? '__none__'}
-                  onValueChange={(v) => setCategoryId(v && v !== '__none__' ? Number(v) : null)}
+                <CategoryCombobox
+                  id="category"
+                  categories={categories}
+                  value={categoryId}
+                  onChange={setCategoryId}
                   disabled={readOnly || isSubmitting}
-                >
-                  <SelectTrigger id="category" className="h-9 text-sm">
-                    <SelectValue placeholder="Sem categoria" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__none__">Sem categoria</SelectItem>
-                    {categories.map((c) => (
-                      <SelectItem key={c.id} value={c.id.toString()}>
-                        <span className="flex items-center gap-2">
-                          <span
-                            className="inline-block h-2 w-2 rounded-full shrink-0"
-                            style={{ backgroundColor: c.color }}
-                          />
-                          {c.name}
-                        </span>
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  placeholder="Sem categoria"
+                />
               </div>
 
               {/* Access level */}
