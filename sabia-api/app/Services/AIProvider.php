@@ -54,6 +54,13 @@ class AIProvider
             if (! empty($this->settings->max_tokens)) {
                 $body['max_tokens'] = (int) $this->settings->max_tokens;
             }
+            // Google AI Studio (Gemini 3.x): reduz thinking tokens ao mínimo
+            if (
+                str_contains($endpoint, 'generativelanguage.googleapis.com')
+                && str_starts_with((string) $this->settings->model, 'gemini-')
+            ) {
+                $body['reasoning_effort'] = 'minimal';
+            }
 
             $response = $this->http()
                 ->withOptions(['stream' => true])
