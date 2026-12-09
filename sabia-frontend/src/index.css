@@ -300,7 +300,7 @@
     @apply text-primary underline underline-offset-2 hover:text-primary-700;
   }
   .md-content img {
-    @apply rounded-lg border border-border max-w-full h-auto my-3;
+    @apply rounded-lg border border-border max-w-full h-auto my-3 cursor-zoom-in transition-opacity hover:opacity-90;
   }
   .md-content hr {
     @apply my-6 border-border;

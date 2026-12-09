@@ -195,7 +195,7 @@ class ChatController extends Controller
             default => "\n\nResponda em português brasileiro (pt-BR).",
         };
 
-        $imageInstruction = "\nQuando o contexto contiver imagens em Markdown (![descrição](url)), inclua-as na resposta usando exatamente a mesma URL para ilustrar os passos ou telas. Nunca invente URLs de imagens que não estejam no contexto.";
+        $imageInstruction = "\nIMPORTANTE: Quando o contexto contiver imagens em Markdown (![descrição](url)), inclua-as na sua resposta usando exatamente a mesma URL para ilustrar os passos ou telas. Nunca invente URLs de imagens que não estejam no contexto.";
 
         return $base.$langInstruction.$imageInstruction."\n\n=== CONTEXTO DA BASE DE CONHECIMENTO ===\n".$context."\n=== FIM DO CONTEXTO ===";
     }
