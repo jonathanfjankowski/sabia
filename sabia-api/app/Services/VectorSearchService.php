@@ -301,4 +301,38 @@ class VectorSearchService
 
         return implode(' ', array_values(array_unique($out))) ?: $query;
     }
+
+    /**
+     * Combina a pergunta atual com as últimas mensagens do usuário no histórico
+     * quando não há um código numérico específico, permitindo busca contextual.
+     *
+     * @param  array<int, array{role: string, content: string}>  $history
+     */
+    public function buildContextualQuery(string $message, array $history): string
+    {
+        if (empty($history)) {
+            return $message;
+        }
+
+        // Se a pergunta já cita um código numérico específico (ex.: "rejeição 698"),
+        // evita poluir a busca com termos de turnos anteriores.
+        if (preg_match('/\b\d{2,6}\b/', $message)) {
+            return $message;
+        }
+
+        $prevUserMessages = collect($history)
+            ->where('role', 'user')
+            ->pluck('content')
+            ->filter(fn ($c) => is_string($c) && trim($c) !== '')
+            ->slice(-2)
+            ->map(fn ($c) => mb_substr(trim($c), 0, 140))
+            ->values()
+            ->all();
+
+        if (empty($prevUserMessages)) {
+            return $message;
+        }
+
+        return trim(implode(' ', $prevUserMessages).' '.$message);
+    }
 }

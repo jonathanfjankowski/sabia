@@ -100,11 +100,25 @@ class PublicWidgetController extends Controller
             }
         }
 
+        $history = [];
+        if ($conversation) {
+            $history = Message::where('conversation_id', $conversation->id)
+                ->orderByDesc('created_at')
+                ->limit(20)
+                ->get()
+                ->reverse()
+                ->map(fn ($m) => ['role' => $m->role, 'content' => $m->content])
+                ->values()
+                ->toArray();
+        }
+
         $aiSettings = AiSettings::current();
         $ragTopN = (int) $aiSettings->rag_top_n;
 
+        $searchQuery = $this->vectorSearch->buildContextualQuery($message, $history);
+
         $provider = new AIProvider($aiSettings);
-        $embedding = $provider->embed($message);
+        $embedding = $provider->embed($searchQuery);
 
         // embed() não lança: falha de rede volta [] — valida antes de criar
         // conversa/mensagem para não deixar registros órfãos no histórico.
@@ -130,29 +144,18 @@ class PublicWidgetController extends Controller
             ]);
         }
 
-        $userMsg = Message::create([
+        Message::create([
             'conversation_id' => $conversation->id,
             'role' => 'user',
             'content' => $message,
         ]);
 
-        $searchResults = $this->vectorSearch->search($embedding, $ragTopN, 'public', $message);
+        $searchResults = $this->vectorSearch->search($embedding, $ragTopN, 'public', $searchQuery);
         $context = $this->vectorSearch->formatContext($searchResults);
         $confidenceLevel = $this->vectorSearch->estimateConfidence($searchResults, (float) $aiSettings->confidence_threshold);
         $sources = $this->vectorSearch->extractSources($searchResults);
 
         $systemPrompt = $this->buildWidgetPrompt($context, $aiSettings->system_prompt, $settings, $aiSettings->language);
-
-        // Histórico: últimas 20 mensagens anteriores à atual, em ordem cronológica
-        $history = Message::where('conversation_id', $conversation->id)
-            ->whereKeyNot($userMsg->id)
-            ->orderByDesc('created_at')
-            ->limit(20)
-            ->get()
-            ->reverse()
-            ->map(fn ($m) => ['role' => $m->role, 'content' => $m->content])
-            ->values()
-            ->toArray();
 
         return response()->stream(function () use ($provider, $message, $systemPrompt, $history, $conversation, $sessionId, $confidenceLevel, $searchResults, $sources) {
             // 1º evento: ids para o frontend continuar a mesma conversa/sessão

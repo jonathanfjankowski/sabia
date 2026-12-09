@@ -306,19 +306,6 @@ export function PublicWidget() {
                 ) : (
                   <p className="whitespace-pre-wrap leading-relaxed">{m.content}</p>
                 )}
-
-                {m.role === 'assistant' && m.sources && m.sources.length > 0 && (
-                  <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-border/60 pt-2">
-                    {m.sources.slice(0, 3).map((s) => (
-                      <span
-                        key={s.article_id}
-                        className="rounded bg-background px-2 py-0.5 text-[11px] text-muted-foreground border border-border"
-                      >
-                        {s.title}
-                      </span>
-                    ))}
-                  </div>
-                )}
               </div>
 
               <span className="px-1 text-[10px] text-muted-foreground">

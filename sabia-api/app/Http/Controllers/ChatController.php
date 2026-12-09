@@ -50,13 +50,38 @@ class ChatController extends Controller
             return response()->json(['message' => 'Mensagem bloqueada por segurança.'], 400);
         }
 
-        // 2) Load settings + generate embedding before persisting rows
+        // 2) Load existing conversation + history (para busca contextual)
+        $conversation = null;
+        $history = [];
+        $convId = $data['conversation_id'] ?? null;
+        if ($convId) {
+            $conversation = Conversation::findOrFail($convId);
+
+            // IDOR check — RLS é a segunda camada, não a única
+            if (! $request->user()->profile?->isGestor()
+                && $conversation->user_id !== $request->user()->profile?->id) {
+                return response()->json(['message' => 'Não autorizado.'], 403);
+            }
+
+            $history = Message::where('conversation_id', $conversation->id)
+                ->orderByDesc('created_at')
+                ->limit(20)
+                ->get()
+                ->reverse()
+                ->map(fn ($m) => ['role' => $m->role, 'content' => $m->content])
+                ->values()
+                ->toArray();
+        }
+
+        // 3) Load settings + generate contextual embedding before persisting rows
         $settings = AiSettings::current();
         $confidenceThreshold = (float) $settings->confidence_threshold;
         $ragTopN = (int) $settings->rag_top_n;
 
+        $searchQuery = $this->vectorSearch->buildContextualQuery($message, $history);
+
         $provider = new AIProvider($settings);
-        $embedding = $provider->embed($message);
+        $embedding = $provider->embed($searchQuery);
 
         if (empty($embedding)) {
             app(SystemLogService::class)->log(
@@ -69,17 +94,7 @@ class ChatController extends Controller
             ], 503);
         }
 
-        // 3) Find or create conversation
-        $convId = $data['conversation_id'] ?? null;
-        if ($convId) {
-            $conversation = Conversation::findOrFail($convId);
-
-            // IDOR check — RLS é a segunda camada, não a única
-            if (! $request->user()->profile?->isGestor()
-                && $conversation->user_id !== $request->user()->profile?->id) {
-                return response()->json(['message' => 'Não autorizado.'], 403);
-            }
-        } else {
+        if (! $conversation) {
             $conversation = Conversation::create([
                 'user_id' => $request->user()?->profile?->id,
                 'source' => 'direct',
@@ -89,33 +104,20 @@ class ChatController extends Controller
         }
 
         // 4) Save user message
-        $userMsg = Message::create([
+        Message::create([
             'conversation_id' => $conversation->id,
             'role' => 'user',
             'content' => $message,
             'has_images' => false,
         ]);
 
-        // 5) RAG: vector search (pgvector nativo)
-
-        $searchResults = $this->vectorSearch->search($embedding, $ragTopN, 'internal', $message);
+        // 5) RAG: vector search (pgvector nativo) com contexto da conversa
+        $searchResults = $this->vectorSearch->search($embedding, $ragTopN, 'internal', $searchQuery);
         $context = $this->vectorSearch->formatContext($searchResults);
         $confidenceLevel = $this->vectorSearch->estimateConfidence($searchResults, $confidenceThreshold);
         $sources = $this->vectorSearch->extractSources($searchResults);
 
         $systemPrompt = $this->buildSystemPrompt($context, $settings->system_prompt, $settings->language);
-
-        // 6) Get conversation history — últimas 20 anteriores à mensagem atual
-        // (ASC + limit pegaria as 20 mais antigas da conversa)
-        $history = Message::where('conversation_id', $conversation->id)
-            ->whereKeyNot($userMsg->id)
-            ->orderByDesc('created_at')
-            ->limit(20)
-            ->get()
-            ->reverse()
-            ->map(fn ($m) => ['role' => $m->role, 'content' => $m->content])
-            ->values()
-            ->toArray();
 
         // 7) Stream SSE
         return response()->stream(function () use ($provider, $systemPrompt, $history, $conversation, $message, $confidenceLevel, $searchResults, $sources) {
