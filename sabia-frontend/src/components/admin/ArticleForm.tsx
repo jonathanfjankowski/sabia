@@ -13,6 +13,8 @@ import {
   Clock,
   FileText,
   ChevronDown,
+  PanelRightClose,
+  PanelRightOpen,
 } from 'lucide-react'
 import { api } from '@/lib/api'
 import type { Article, ArticleSuggestion, Category, ArticleVersion, AccessLevel, ArticleStatus } from '@/types'
@@ -106,6 +108,7 @@ export function ArticleForm({
   const [saveState, setSaveState] = useState<SaveState>('idle')
   const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null)
   const [showVersions, setShowVersions] = useState(false)
+  const [showSidebar, setShowSidebar] = useState(true)
   const [revertTarget, setRevertTarget] = useState<ArticleVersion | null>(null)
   const [reverting, setReverting] = useState(false)
 
@@ -290,15 +293,15 @@ export function ArticleForm({
   const backPath = isSuggestionMode ? '/article-suggestions' : '/admin/articles'
 
   return (
-    <div className="flex flex-col min-h-screen bg-background">
+    <div className="flex flex-col min-h-[calc(100vh-4rem)] bg-background">
       {/* Top bar */}
-      <div className="sticky top-0 z-10 bg-background/95 backdrop-blur border-b border-border">
-        <div className="flex items-center justify-between h-16 px-6 lg:px-8 gap-6">
+      <div className="sticky top-0 z-20 bg-background/95 backdrop-blur border-b border-border">
+        <div className="flex items-center justify-between h-14 px-4 sm:px-6 gap-4">
           {/* Left: back + breadcrumb */}
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center gap-2.5 min-w-0">
             <Link
               to={backPath}
-              className="flex items-center justify-center h-9 w-9 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors shrink-0"
+              className="flex items-center justify-center h-8 w-8 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors shrink-0"
             >
               <ArrowLeft className="h-4 w-4" />
             </Link>
@@ -312,7 +315,7 @@ export function ArticleForm({
           </div>
 
           {/* Center: status + save indicator */}
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3">
             <Badge
               variant={statusConfig.variant}
               className={cn('text-xs font-medium border', statusConfig.className)}
@@ -325,12 +328,23 @@ export function ArticleForm({
               </span>
             )}
             {isDirty && saveState !== 'saving' && (
-              <span className="text-xs text-amber-600 hidden md:inline">Alterações não salvas</span>
+              <span className="text-xs text-amber-600 dark:text-amber-400 hidden md:inline">Alterações não salvas</span>
             )}
           </div>
 
           {/* Right: actions */}
           <div className="flex items-center gap-2 shrink-0">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => setShowSidebar((v) => !v)}
+              title={showSidebar ? 'Ocultar painel lateral' : 'Mostrar painel lateral'}
+              className="hidden lg:inline-flex text-muted-foreground hover:text-foreground"
+            >
+              {showSidebar ? <PanelRightClose className="h-4 w-4" /> : <PanelRightOpen className="h-4 w-4" />}
+            </Button>
+
             <Button
               variant="ghost"
               size="sm"
@@ -389,65 +403,50 @@ export function ArticleForm({
       </div>
 
       {/* Body */}
-      <div className="flex-1 px-6 lg:px-8 py-10 w-full">
-        <div className="grid gap-10 lg:grid-cols-[1fr_300px]">
+      <div className="flex-1 px-4 sm:px-6 py-4 w-full">
+        <div className={cn('grid gap-6 items-start', showSidebar ? 'lg:grid-cols-[1fr_320px]' : 'grid-cols-1')}>
 
           {/* Main content */}
-          <div className="space-y-7">
+          <div className="space-y-4 min-w-0">
             {/* Title */}
-            <div className="space-y-2">
-              <Label htmlFor="title" className="text-sm font-medium">
-                Título <span className="text-destructive">*</span>
-              </Label>
+            <div>
               <Input
                 id="title"
+                aria-label="Título"
                 value={formTitle}
                 onChange={(e) => setFormTitle(e.target.value)}
-                placeholder="Digite o título do artigo"
+                placeholder="Título do artigo *"
                 disabled={readOnly || isSubmitting}
-                className="h-12 text-base font-medium placeholder:font-normal px-4"
-              />
-            </div>
-
-            {/* Summary */}
-            <div className="space-y-2">
-              <div className="flex items-baseline justify-between">
-                <Label htmlFor="summary" className="text-sm font-medium">Resumo</Label>
-                <span className="text-xs text-muted-foreground">Opcional</span>
-              </div>
-              <Textarea
-                id="summary"
-                value={summary}
-                onChange={(e) => setSummary(e.target.value)}
-                placeholder="Breve descrição exibida em listagens e resultados de busca"
-                rows={3}
-                disabled={readOnly || isSubmitting}
-                className="resize-none text-sm leading-relaxed px-4 py-3"
+                className="h-12 text-lg font-semibold placeholder:font-normal px-4 bg-card"
               />
             </div>
 
             {/* Content editor */}
-            <div className="space-y-2">
-              <Label htmlFor="content" className="text-sm font-medium">Conteúdo</Label>
-              <div className="rounded-xl border border-border overflow-hidden shadow-sm">
-                <TipTapEditor
-                  value={content}
-                  onChange={setContent}
-                  editable={!(readOnly || isSubmitting)}
-                  uploadUrl={isSuggestionMode ? '/article-suggestions/upload-image' : '/admin/articles/upload-image'}
-                  placeholder="Escreva o conteúdo do artigo..."
-                />
-              </div>
+            <div className="rounded-xl shadow-sm">
+              <TipTapEditor
+                value={content}
+                onChange={setContent}
+                editable={!(readOnly || isSubmitting)}
+                minHeight={480}
+                stickyToolbar
+                uploadUrl={isSuggestionMode ? '/article-suggestions/upload-image' : '/admin/articles/upload-image'}
+                placeholder="Escreva o conteúdo do artigo... use '/' para comandos"
+              />
             </div>
           </div>
 
           {/* Sidebar */}
-          <aside className="space-y-5">
+          {showSidebar && (
+          <aside className="space-y-4 lg:sticky lg:top-[4.5rem]">
 
             {/* Properties card */}
             <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden">
-              <div className="px-5 py-3 border-b border-border bg-muted/30">
+              <div className="px-4 py-2.5 border-b border-border bg-muted/30 flex items-center justify-between">
                 <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Propriedades</p>
+                <span className="text-[11px] text-muted-foreground flex items-center gap-1.5 tabular-nums">
+                  <FileText className="h-3 w-3" />
+                  {words.toLocaleString('pt-BR')} pal. · <Clock className="h-3 w-3" /> {readingMinutes} min
+                </span>
               </div>
               <div className="divide-y divide-border">
 
@@ -517,38 +516,32 @@ export function ArticleForm({
                   </Select>
                 </div>
               )}
-             </div>
-           </div>
+              {/* Summary (in sidebar) */}
+              <div className="px-4 py-3.5 space-y-1.5">
+                <div className="flex items-baseline justify-between">
+                  <Label htmlFor="summary" className="text-xs font-medium text-muted-foreground">Resumo</Label>
+                  <span className="text-[11px] text-muted-foreground">Opcional</span>
+                </div>
+                <Textarea
+                  id="summary"
+                  value={summary}
+                  onChange={(e) => setSummary(e.target.value)}
+                  placeholder="Breve descrição para listagens e busca"
+                  rows={3}
+                  disabled={readOnly || isSubmitting}
+                  className="resize-none text-sm leading-relaxed"
+                />
+              </div>
 
-            {/* Stats card */}
-            <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden">
-              <div className="px-5 py-3 border-b border-border bg-muted/30">
-                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Estatísticas</p>
-              </div>
-              <div className="divide-y divide-border">
-              <div className="px-5 py-3.5 flex items-center justify-between">
-                <span className="text-sm text-muted-foreground flex items-center gap-2">
-                  <FileText className="h-3.5 w-3.5" />
-                  Palavras
-                </span>
-                <span className="text-sm font-medium tabular-nums">{words.toLocaleString('pt-BR')}</span>
-              </div>
-              <div className="px-5 py-3.5 flex items-center justify-between">
-                <span className="text-sm text-muted-foreground flex items-center gap-2">
-                  <Clock className="h-3.5 w-3.5" />
-                  Leitura
-                </span>
-                <span className="text-sm font-medium">{readingMinutes} min</span>
-              </div>
               {isEditing && updatedAt && (
-                <div className="px-5 py-3.5">
-                  <p className="text-xs text-muted-foreground">
+                <div className="px-4 py-2.5 bg-muted/20">
+                  <p className="text-[11px] text-muted-foreground">
                     Atualizado em {formatDateTime(updatedAt)}
                   </p>
                 </div>
               )}
              </div>
-            </div>
+           </div>
 
             {/* Versions card */}
             {!isSuggestionMode && isEditing && versions.length > 0 && (
@@ -626,6 +619,7 @@ export function ArticleForm({
               </div>
             )}
           </aside>
+          )}
         </div>
       </div>
     </div>

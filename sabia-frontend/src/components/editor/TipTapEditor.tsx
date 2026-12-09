@@ -239,6 +239,7 @@ interface TipTapEditorProps {
   className?: string
   minHeight?: number
   uploadUrl?: string
+  stickyToolbar?: boolean
 }
 
 export function TipTapEditor({
@@ -249,6 +250,7 @@ export function TipTapEditor({
   className,
   minHeight = 280,
   uploadUrl = '/admin/articles/upload-image',
+  stickyToolbar = false,
 }: TipTapEditorProps) {
   const lastEmitted = useRef<string>(value)
   const editor = useEditor({
@@ -492,8 +494,11 @@ export function TipTapEditor({
 
   return (
     <div ref={containerRef} className={cn('relative', className)}>
-      <Toolbar editor={editor} />
-      <div className="rounded-b-lg border border-t-0 border-input bg-background px-5 py-4">
+      <Toolbar editor={editor} sticky={stickyToolbar} />
+      <div
+        className="rounded-b-lg border border-t-0 border-input bg-background px-5 py-4"
+        style={{ minHeight }}
+      >
         <EditorContent editor={editor} />
       </div>
 
@@ -630,7 +635,7 @@ function ArticlePicker({
   )
 }
 
-function Toolbar({ editor }: { editor: Editor | null }) {
+function Toolbar({ editor, sticky = false }: { editor: Editor | null; sticky?: boolean }) {
   if (!editor) return null
   const tools: {
     icon: LucideIcon
@@ -688,7 +693,12 @@ function Toolbar({ editor }: { editor: Editor | null }) {
     },
   ]
   return (
-    <div className="flex flex-wrap items-center gap-1 rounded-t-lg border border-input bg-muted/40 px-3 py-2.5">
+    <div
+      className={cn(
+        'flex flex-wrap items-center gap-1 rounded-t-lg border border-input bg-muted/60 backdrop-blur px-3 py-2',
+        sticky && 'sticky top-14 z-10',
+      )}
+    >
       {tools.map((t, i) => (
         <Button
           key={i}
