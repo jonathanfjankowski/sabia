@@ -102,7 +102,6 @@ export function Sidebar({ collapsed }: { collapsed?: boolean }) {
         {!collapsed && (
           <div className="min-w-0">
             <div className="truncate text-sm font-bold leading-tight">{brand.app_name}</div>
-            <div className="truncate text-[11px] text-muted-foreground">Suporte Inteligente</div>
           </div>
         )}
       </div>
