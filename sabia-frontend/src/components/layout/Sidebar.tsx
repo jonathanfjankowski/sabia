@@ -101,7 +101,7 @@ export function Sidebar({ collapsed }: { collapsed?: boolean }) {
         <img src="/sabialogo.png" alt="Sabiá" className="h-9 w-auto object-contain" />
         {!collapsed && (
           <div className="min-w-0">
-            <div className="truncate text-sm font-bold leading-tight">{brand.app_name}</div>
+            <div className="truncate text-lg font-bold tracking-tight leading-tight">{brand.app_name}</div>
           </div>
         )}
       </div>
