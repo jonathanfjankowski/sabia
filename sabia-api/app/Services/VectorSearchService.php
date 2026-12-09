@@ -51,6 +51,17 @@ class VectorSearchService
         $cleanQuery = trim((string) $queryText);
 
         if ($cleanQuery !== '') {
+            preg_match_all('/\b\d{2,6}\b/', $cleanQuery, $codeMatches);
+            $codes = array_values(array_unique($codeMatches[0] ?? []));
+            $codeBoostSql = '0';
+            $codeBindings = [];
+
+            if ($codes !== []) {
+                $codeRegex = '\m('.implode('|', $codes).')\M';
+                $codeBoostSql = '(CASE WHEN a.title ~* ? THEN 0.35 ELSE 0 END + CASE WHEN ac.content ~* ? THEN 0.15 ELSE 0 END)';
+                $codeBindings = [$codeRegex, $codeRegex];
+            }
+
             $sql = <<<SQL
                 SELECT
                     ac.id,
@@ -58,10 +69,16 @@ class VectorSearchService
                     ac.article_id,
                     a.title,
                     (1 - (ac.embedding <=> ?::vector)) AS similarity,
-                    (0.85 * (1 - (ac.embedding <=> ?::vector)) + 0.15 * LEAST(1.0, ts_rank_cd(
-                        to_tsvector('portuguese', coalesce(a.title, '') || ' ' || coalesce(ac.content, '')),
-                        plainto_tsquery('portuguese', ?)
-                    ))) AS hybrid_score
+                    (
+                        0.70 * (1 - (ac.embedding <=> ?::vector))
+                        + 0.30 * COALESCE(ts_rank(
+                            setweight(to_tsvector('portuguese', coalesce(a.title, '')), 'A')
+                            || setweight(to_tsvector('portuguese', coalesce(ac.content, '')), 'B'),
+                            NULLIF(replace(plainto_tsquery('portuguese', ?)::text, ' & ', ' | '), '')::tsquery,
+                            32
+                        ), 0)
+                        + {$codeBoostSql}
+                    ) AS hybrid_score
                 FROM article_chunks ac
                 JOIN articles a ON a.id = ac.article_id
                 WHERE a.status = 'active'
@@ -69,7 +86,7 @@ class VectorSearchService
                 ORDER BY hybrid_score DESC
                 LIMIT ?
             SQL;
-            $bindings = [$vector, $vector, $cleanQuery, $topN];
+            $bindings = array_merge([$vector, $vector, $cleanQuery], $codeBindings, [$topN]);
         } else {
             $sql = <<<SQL
                 SELECT
