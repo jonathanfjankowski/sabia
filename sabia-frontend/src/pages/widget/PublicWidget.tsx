@@ -1,19 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  MessageSquare,
   Send,
-  Bot,
   PhoneCall,
   ExternalLink,
   RotateCcw,
-  User,
 } from 'lucide-react'
 import { api } from '@/lib/api'
 import type { WidgetSettings, BrandSettings, Message } from '@/types'
 import { useBrandStore } from '@/stores/brand'
 import { cn, formatTime } from '@/lib/utils'
 import { MarkdownRenderer } from '@/components/common/MarkdownRenderer'
-import { ConfidenceBadge } from '@/components/common/ConfidenceBadge'
 import { Link } from 'react-router-dom'
 
 function createSessionId(): string {
@@ -174,7 +170,7 @@ export function PublicWidget() {
           },
         ])
       } else {
-        throw new Error('Nenhuma resposta recebida do assistente. Tente novamente.')
+        throw new Error('Nenhuma resposta recebida. Tente novamente.')
       }
     } catch (err) {
       const detail =
@@ -248,99 +244,67 @@ export function PublicWidget() {
   if (maintenance && settings) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background p-6">
-        <div className="max-w-md rounded-2xl border border-border bg-card p-8 text-center shadow-lg">
-          <div
-            className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full"
-            style={{ background: `${primaryColor}20` }}
-          >
-            <MessageSquare className="h-6 w-6" style={{ color: primaryColor }} />
-          </div>
-          <h2 className="text-lg font-semibold">{appName}</h2>
-          <p className="mt-3 text-sm text-muted-foreground">{settings.maintenance_message}</p>
+        <div className="max-w-md rounded-xl border border-border bg-card p-8 text-center">
+          <h2 className="text-base font-semibold">{appName}</h2>
+          <p className="mt-2 text-sm text-muted-foreground">{settings.maintenance_message}</p>
         </div>
       </div>
     )
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-background px-4 py-6 sm:px-6">
-      <div className="w-full max-w-2xl overflow-hidden rounded-2xl border border-border bg-card shadow-lg">
-        {/* Widget Header */}
-        <div
-          className="flex items-center justify-between px-5 py-4 text-white"
-          style={{ background: primaryColor }}
-        >
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/20 backdrop-blur-sm">
-              <Bot className="h-5 w-5 text-white" />
-            </div>
+    <div className="flex min-h-screen flex-col items-center justify-center bg-background sm:p-6">
+      <div className="flex h-screen w-full flex-col bg-card sm:h-[680px] sm:max-w-xl sm:rounded-xl sm:border sm:border-border">
+        {/* Header */}
+        <header className="flex items-center justify-between border-b border-border px-4 py-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <img src="/sabialogo.png" alt={appName} className="h-7 w-auto object-contain" />
             <div className="min-w-0">
-              <h1 className="truncate text-base font-semibold leading-tight">{appName}</h1>
-              <div className="mt-0.5 flex items-center gap-1.5 text-xs text-white/90">
-                <span className="h-2 w-2 rounded-full bg-emerald-300" />
-                <span>Assistente Virtual · Online</span>
-              </div>
+              <h1 className="truncate text-sm font-semibold leading-tight">{appName}</h1>
+              <p className="text-xs text-muted-foreground">Central de atendimento</p>
             </div>
           </div>
 
-          {messages.length > 0 && (
-            <button
-              type="button"
-              onClick={resetConversation}
-              disabled={streaming}
-              title="Nova conversa"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-white/15 px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-white/25 disabled:opacity-50"
+          <div className="flex items-center gap-2">
+            {messages.length > 0 && (
+              <button
+                type="button"
+                onClick={resetConversation}
+                disabled={streaming}
+                title="Nova conversa"
+                className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50"
+              >
+                <RotateCcw className="h-3 w-3" />
+                <span>Limpar</span>
+              </button>
+            )}
+            <Link
+              to="/login"
+              className="rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
             >
-              <RotateCcw className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Nova conversa</span>
-            </button>
-          )}
-        </div>
+              Entrar
+            </Link>
+          </div>
+        </header>
 
         {/* Messages */}
-        <div ref={scrollRef} className="h-[460px] space-y-4 overflow-y-auto p-5 bg-muted/20">
-          {/* Welcome bubble */}
-          <div className="flex items-start gap-2.5">
-            <div
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white shadow-sm"
-              style={{ background: primaryColor }}
-            >
-              <Bot className="h-4 w-4" />
-            </div>
-            <div className="max-w-[82%] rounded-2xl rounded-tl-sm border border-border bg-card px-4 py-3 text-sm shadow-sm">
-              <MarkdownRenderer content={welcomeMessage} />
-            </div>
+        <div ref={scrollRef} className="flex-1 space-y-4 overflow-y-auto px-4 py-5">
+          {/* Welcome message */}
+          <div className="max-w-[88%] rounded-xl border border-border bg-muted/40 px-4 py-3 text-sm">
+            <MarkdownRenderer content={welcomeMessage} />
           </div>
 
           {messages.map((m) => (
             <div
               key={m.id}
-              className={cn('flex items-start gap-2.5', m.role === 'user' && 'flex-row-reverse')}
+              className={cn('flex flex-col gap-1', m.role === 'user' ? 'items-end' : 'items-start')}
             >
               <div
                 className={cn(
-                  'flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-medium shadow-sm',
-                  m.role === 'user' && 'bg-muted text-foreground border border-border',
-                )}
-                style={
-                  m.role === 'assistant'
-                    ? { background: primaryColor, color: 'white' }
-                    : undefined
-                }
-              >
-                {m.role === 'assistant' ? (
-                  <Bot className="h-4 w-4" />
-                ) : (
-                  <User className="h-4 w-4" />
-                )}
-              </div>
-
-              <div
-                className={cn(
-                  'max-w-[82%] rounded-2xl px-4 py-3 text-sm shadow-sm',
+                  'max-w-[88%] rounded-xl px-4 py-2.5 text-sm',
                   m.role === 'user'
-                    ? 'rounded-tr-sm text-white'
-                    : 'rounded-tl-sm border border-border bg-card',
+                    ? 'text-white'
+                    : 'border border-border bg-muted/40',
                 )}
                 style={m.role === 'user' ? { background: primaryColor } : undefined}
               >
@@ -355,52 +319,45 @@ export function PublicWidget() {
                     {m.sources.slice(0, 3).map((s) => (
                       <span
                         key={s.article_id}
-                        className="rounded-md bg-muted px-2 py-0.5 text-[11px] text-muted-foreground"
+                        className="rounded bg-background px-2 py-0.5 text-[11px] text-muted-foreground border border-border"
                       >
                         {s.title}
                       </span>
                     ))}
                   </div>
                 )}
-
-                {m.confidence_level && m.role === 'assistant' && (
-                  <div className="mt-2 flex items-center justify-between gap-2 border-t border-border/60 pt-1.5">
-                    <ConfidenceBadge level={m.confidence_level} score={m.confidence} />
-                    <span className="text-[10px] text-muted-foreground">
-                      {formatTime(m.created_at)}
-                    </span>
-                  </div>
-                )}
               </div>
+
+              <span className="px-1 text-[10px] text-muted-foreground">
+                {formatTime(m.created_at)}
+              </span>
             </div>
           ))}
 
           {streaming && (
-            <div className="flex items-start gap-2.5">
-              <div
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white shadow-sm"
-                style={{ background: primaryColor }}
-              >
-                <Bot className="h-4 w-4" />
-              </div>
-              <div className="max-w-[82%] rounded-2xl rounded-tl-sm border border-border bg-card px-4 py-3 text-sm shadow-sm">
-                {streamingText ? <MarkdownRenderer content={streamingText} /> : <TypingDots />}
+            <div className="flex flex-col items-start gap-1">
+              <div className="max-w-[88%] rounded-xl border border-border bg-muted/40 px-4 py-2.5 text-sm">
+                {streamingText ? (
+                  <MarkdownRenderer content={streamingText} />
+                ) : (
+                  <span className="text-xs text-muted-foreground">Digitando...</span>
+                )}
               </div>
             </div>
           )}
         </div>
 
-        {/* Input / Footer */}
-        <div className="border-t border-border bg-card p-3.5">
+        {/* Composer */}
+        <div className="border-t border-border p-3">
           {settings?.support_link && (
-            <div className="mb-2.5 flex items-center justify-between px-1">
+            <div className="mb-2 flex items-center justify-between px-1">
               <button
                 onClick={handleTransfer}
                 disabled={!conversationId || streaming || transferring}
                 className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline disabled:opacity-50"
               >
                 <PhoneCall className="h-3.5 w-3.5" />
-                {transferring ? 'Transferindo...' : 'Falar com humano'}
+                {transferring ? 'Transferindo...' : 'Falar com atendente'}
               </button>
               {settings.support_phone && (
                 <a
@@ -424,41 +381,22 @@ export function PublicWidget() {
                   send()
                 }
               }}
-              placeholder="Digite sua dúvida..."
-              className="h-11 flex-1 rounded-xl border border-input bg-background px-4 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+              placeholder="Escreva sua dúvida..."
+              className="h-10 flex-1 rounded-lg border border-input bg-background px-3.5 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
               disabled={streaming}
             />
             <button
               onClick={send}
               disabled={!input.trim() || streaming}
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white shadow-sm transition-opacity hover:opacity-90 disabled:opacity-50"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-white transition-opacity hover:opacity-90 disabled:opacity-40"
               style={{ background: primaryColor }}
               aria-label="Enviar mensagem"
             >
               <Send className="h-4 w-4" />
             </button>
           </div>
-          <div className="mt-2 px-1 text-center text-[11px] text-muted-foreground">
-            Powered by {appName} · IA · RAG
-          </div>
         </div>
       </div>
-
-      <div className="mt-4 text-center">
-        <Link to="/login" className="text-xs text-muted-foreground hover:text-foreground hover:underline">
-          Acesso interno (gestor/operador)
-        </Link>
-      </div>
     </div>
-  )
-}
-
-function TypingDots() {
-  return (
-    <span className="inline-flex items-center gap-1.5 py-1">
-      <span className="h-2 w-2 animate-bounce rounded-full bg-primary/70 [animation-delay:-0.3s]" />
-      <span className="h-2 w-2 animate-bounce rounded-full bg-primary/70 [animation-delay:-0.15s]" />
-      <span className="h-2 w-2 animate-bounce rounded-full bg-primary/70" />
-    </span>
   )
 }
