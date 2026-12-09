@@ -23,4 +23,8 @@ if [ "${QUEUE_CONNECTION:-sync}" != "sync" ]; then
     php artisan queue:work --sleep=3 --tries=3 --timeout=180 >/dev/null 2>&1 &
 fi
 
+# Habilita múltiplos workers no servidor embutido (php artisan serve)
+# para evitar fila única (1 req por vez) bloqueando /kb, /articles e SSE.
+export PHP_CLI_SERVER_WORKERS="${PHP_CLI_SERVER_WORKERS:-8}"
+
 exec "$@"

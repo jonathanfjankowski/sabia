@@ -140,7 +140,7 @@ class ArticleController extends Controller
             ->where('id', '!=', $id)
             ->limit(3)
             ->with('category')
-            ->get();
+            ->get($this->listColumns());
 
         return response()->json($related);
     }
@@ -161,7 +161,7 @@ class ArticleController extends Controller
             });
         }
 
-        $results = $query->with('category')->limit(20)->get();
+        $results = $query->with('category')->limit(20)->get($this->listColumns());
 
         return response()->json($results);
     }

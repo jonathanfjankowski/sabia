@@ -29,16 +29,19 @@ export function ArticleView() {
     setFeedback(null)
     api
       .get<Article & { category?: Category }>(`/articles/${slug}`)
-      .then(async (a) => {
+      .then((a) => {
         setArticle(a)
-        const rel = await api.get<Article[]>(`/articles/${a.id}/related`).catch(() => [])
-        setRelated(rel)
+        setLoading(false)
+        api
+          .get<Article[]>(`/articles/${a.id}/related`)
+          .then(setRelated)
+          .catch(() => setRelated([]))
       })
       .catch(() => {
+        setLoading(false)
         toast.error('Artigo não encontrado')
         navigate('/kb')
       })
-      .finally(() => setLoading(false))
   }, [slug, navigate])
 
   const handleFeedback = async (helpful: boolean) => {
