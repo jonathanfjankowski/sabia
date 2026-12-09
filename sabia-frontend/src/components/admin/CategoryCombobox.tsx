@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Check, ChevronsUpDown, Search, X } from 'lucide-react'
+import { Check, ChevronsUpDown, Loader2, Plus, Search, X } from 'lucide-react'
 import type { Category } from '@/types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -11,6 +11,7 @@ interface CategoryComboboxProps {
   categories: Category[]
   value: number | null
   onChange: (value: number | null) => void
+  onCreateCategory?: (name: string) => Promise<Category | null>
   disabled?: boolean
   placeholder?: string
 }
@@ -43,11 +44,13 @@ export function CategoryCombobox({
   categories,
   value,
   onChange,
+  onCreateCategory,
   disabled,
   placeholder = 'Sem categoria',
 }: CategoryComboboxProps) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const [creating, setCreating] = useState(false)
 
   const options = useMemo(() => {
     const byId = new Map<number, Category>()
@@ -76,6 +79,30 @@ export function CategoryCombobox({
     onChange(nextValue)
     setOpen(false)
     setQuery('')
+  }
+
+  const trimmedQuery = query.trim()
+  const hasExactMatch = useMemo(() => {
+    if (!trimmedQuery) return false
+    const norm = normalizeText(trimmedQuery)
+    return options.some((o) => normalizeText(o.category.name) === norm)
+  }, [options, trimmedQuery])
+
+  const canCreate = Boolean(onCreateCategory && trimmedQuery && !hasExactMatch)
+
+  const handleCreate = async () => {
+    if (!onCreateCategory || !trimmedQuery || creating) return
+    setCreating(true)
+    try {
+      const created = await onCreateCategory(trimmedQuery)
+      if (created) {
+        onChange(created.id)
+        setOpen(false)
+        setQuery('')
+      }
+    } finally {
+      setCreating(false)
+    }
   }
 
   return (
@@ -116,6 +143,12 @@ export function CategoryCombobox({
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && canCreate && filtered.length === 0) {
+                e.preventDefault()
+                handleCreate()
+              }
+            }}
             placeholder="Buscar categoria..."
             className="h-7 border-0 bg-transparent px-0 text-sm shadow-none focus-visible:ring-0"
             autoFocus
@@ -147,7 +180,7 @@ export function CategoryCombobox({
             </button>
           )}
 
-          {filtered.length === 0 ? (
+          {filtered.length === 0 && !canCreate ? (
             <div className="px-2.5 py-4 text-center text-xs text-muted-foreground">
               Nenhuma categoria encontrada
             </div>
@@ -175,6 +208,18 @@ export function CategoryCombobox({
                 </button>
               )
             })
+          )}
+
+          {canCreate && (
+            <button
+              type="button"
+              disabled={creating}
+              onClick={handleCreate}
+              className="mt-1 flex w-full items-center gap-2 rounded-md border-t border-border px-2.5 py-2 text-left text-sm font-medium text-primary transition-colors hover:bg-accent"
+            >
+              {creating ? <Loader2 className="h-4 w-4 animate-spin shrink-0" /> : <Plus className="h-4 w-4 shrink-0" />}
+              <span className="truncate">Criar &ldquo;{trimmedQuery}&rdquo;</span>
+            </button>
           )}
         </div>
       </PopoverContent>

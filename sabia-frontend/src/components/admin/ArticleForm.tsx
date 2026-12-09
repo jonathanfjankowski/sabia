@@ -34,6 +34,7 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
 import { toast } from '@/stores/toast'
+import { useAuthStore } from '@/stores/auth'
 import { formatDateTime } from '@/lib/utils'
 import { cn } from '@/lib/utils'
 
@@ -90,6 +91,7 @@ export function ArticleForm({
   const [searchParams] = useSearchParams()
 
   const effectiveId = id ?? paramId
+  const isGestor = useAuthStore((s) => s.user?.role === 'gestor')
   const isEditing = Boolean(effectiveId) && mode !== 'suggestion-create'
   const isSuggestionMode = mode.startsWith('suggestion-')
   const isReviewMode = mode === 'suggestion-review'
@@ -275,6 +277,23 @@ export function ArticleForm({
   const statusConfig = STATUS_CONFIG[statusKey] ?? { label: statusKey, variant: 'outline' as const, className: '' }
   const isSubmitting = saveState === 'saving'
 
+  const handleQuickCreateCategory = async (name: string): Promise<Category | null> => {
+    try {
+      const created = await api.post<Category>('/admin/categories', {
+        name,
+        color: '#FF6B35',
+        icon: 'folder',
+        sort_order: categories.length + 1,
+      })
+      setCategories((prev) => [...prev, created])
+      toast.success(`Categoria "${created.name}" criada`)
+      return created
+    } catch {
+      toast.error('Erro ao criar categoria')
+      return null
+    }
+  }
+
   const handleCancelClick = () => {
     if (isDirty && !window.confirm('Há alterações não salvas. Deseja sair mesmo assim?')) return
     if (onCancel) {
@@ -449,6 +468,7 @@ export function ArticleForm({
                   categories={categories}
                   value={categoryId}
                   onChange={setCategoryId}
+                  onCreateCategory={isGestor && !readOnly ? handleQuickCreateCategory : undefined}
                   disabled={readOnly || isSubmitting}
                   placeholder="Sem categoria"
                 />
