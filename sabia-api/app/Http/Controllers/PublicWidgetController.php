@@ -303,6 +303,8 @@ class PublicWidgetController extends Controller
             $supportInfo = "\n\nContato de suporte: ".($settings->support_link ?? $settings->support_phone);
         }
 
-        return $base.$langInstruction.$supportInfo."\n\n=== CONTEXTO DA BASE DE CONHECIMENTO ===\n".$context."\n=== FIM DO CONTEXTO ===";
+        $imageInstruction = "\nQuando o contexto contiver imagens em Markdown (![descrição](url)), inclua-as na resposta usando exatamente a mesma URL para ilustrar os passos ou telas. Nunca invente URLs de imagens que não estejam no contexto.";
+
+        return $base.$langInstruction.$supportInfo.$imageInstruction."\n\n=== CONTEXTO DA BASE DE CONHECIMENTO ===\n".$context."\n=== FIM DO CONTEXTO ===";
     }
 }

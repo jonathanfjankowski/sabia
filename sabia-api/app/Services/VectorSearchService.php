@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\AiSettings;
+use App\Models\Article;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -159,7 +160,8 @@ class VectorSearchService
     }
 
     /**
-     * Formata chunks para injeção no system prompt.
+     * Formata chunks para injeção no system prompt, incluindo imagens
+     * presentes nos artigos referenciados.
      */
     public function formatContext(array $results): string
     {
@@ -167,8 +169,61 @@ class VectorSearchService
             return '(Sem artigos relevantes na base de conhecimento.)';
         }
 
+        $articleIds = collect($results)
+            ->pluck('article_id')
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        $articlesContent = empty($articleIds)
+            ? collect()
+            : Article::whereIn('id', $articleIds)->pluck('content', 'id');
+
+        $seenImagesForArticle = [];
+
         return collect($results)
-            ->map(fn ($r) => '[relevância: '.round($r['similarity'], 3)."]\n".$r['content'])
+            ->map(function ($r) use ($articlesContent, &$seenImagesForArticle) {
+                $block = '[relevância: '.round($r['similarity'], 3).($r['title'] ? ' | artigo: '.$r['title'] : '')."]\n".$r['content'];
+
+                $articleId = $r['article_id'] ?? null;
+                if ($articleId && ! isset($seenImagesForArticle[$articleId])) {
+                    $seenImagesForArticle[$articleId] = true;
+                    $images = $this->extractMarkdownImages((string) ($articlesContent[$articleId] ?? ''));
+                    if ($images !== []) {
+                        $block .= "\n\n[Imagens disponíveis neste artigo — pode exibir em Markdown na resposta:\n".implode("\n", $images).']';
+                    }
+                }
+
+                return $block;
+            })
             ->implode("\n\n---\n\n");
+    }
+
+    /**
+     * Extrai imagens Markdown únicas de um artigo (e normaliza eventuais <img> HTML).
+     *
+     * @return array<int, string>
+     */
+    private function extractMarkdownImages(string $content): array
+    {
+        if ($content === '') {
+            return [];
+        }
+
+        $images = [];
+        if (preg_match_all('/!\[[^\]]*\]\([^)\s]+\)/', $content, $mdMatches)) {
+            foreach ($mdMatches[0] as $img) {
+                $images[] = $img;
+            }
+        }
+
+        if (preg_match_all('/<img[^>]+src=["\']([^"\']+)["\'][^>]*>/i', $content, $htmlMatches)) {
+            foreach ($htmlMatches[1] as $src) {
+                $images[] = '![Imagem]('.$src.')';
+            }
+        }
+
+        return array_values(array_unique($images));
     }
 }
