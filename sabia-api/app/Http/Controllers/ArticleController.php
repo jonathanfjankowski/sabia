@@ -38,7 +38,7 @@ class ArticleController extends Controller
             $query->where('category_id', (int) $cat);
         }
 
-        $limit = min(max((int) $request->query('limit', 200), 1), 500);
+        $limit = min(max((int) $request->query('limit', 2000), 1), 5000);
         $articles = $query->with(['category', 'createdBy'])->limit($limit)->get($this->listColumns());
 
         return response()->json($articles);
@@ -67,7 +67,7 @@ class ArticleController extends Controller
             $query->where('status', $status);
         }
 
-        $limit = min(max((int) $request->query('limit', 200), 1), 500);
+        $limit = min(max((int) $request->query('limit', 2000), 1), 5000);
         $articles = $query->with(['category', 'createdBy'])->limit($limit)->get($this->listColumns());
 
         return response()->json($articles);
