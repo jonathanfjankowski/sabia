@@ -154,33 +154,14 @@ class VectorSearchService
             return '(Sem artigos relevantes na base de conhecimento.)';
         }
 
-        $articleIds = collect($results)
-            ->pluck('article_id')
-            ->filter()
-            ->unique()
-            ->values()
-            ->all();
-
-        $articlesContent = empty($articleIds)
-            ? collect()
-            : Article::whereIn('id', $articleIds)->pluck('content', 'id');
-
-        $seenImagesForArticle = [];
-
         $formatted = collect($results)
-            ->map(function ($r) use ($articlesContent, &$seenImagesForArticle) {
-                $block = '[relevância: '.round($r['similarity'], 3).($r['title'] ? ' | artigo: '.$r['title'] : '')."]\n".$r['content'];
+            ->map(function ($r) {
+                $content = (string) $r['content'];
+                $content = (string) preg_replace('/!\[[^\]]*\]\([^)]*\)?/', '', $content);
+                $content = (string) preg_replace('/<img\b[^>]*>/i', '', $content);
+                $content = trim((string) preg_replace("/\n{3,}/", "\n\n", $content));
 
-                $articleId = $r['article_id'] ?? null;
-                if ($articleId && ! isset($seenImagesForArticle[$articleId])) {
-                    $seenImagesForArticle[$articleId] = true;
-                    $images = $this->extractMarkdownImages((string) ($articlesContent[$articleId] ?? ''));
-                    if ($images !== []) {
-                        $block .= "\n\n[Imagens disponíveis neste artigo — pode exibir em Markdown na resposta:\n".implode("\n", $images).']';
-                    }
-                }
-
-                return $block;
+                return '[relevância: '.round($r['similarity'], 3).($r['title'] ? ' | artigo: '.$r['title'] : '')."]\n".$content;
             })
             ->implode("\n\n---\n\n");
 

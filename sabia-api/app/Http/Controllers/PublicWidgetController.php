@@ -306,8 +306,8 @@ class PublicWidgetController extends Controller
             $supportInfo = "\n\nContato de suporte: ".($settings->support_link ?? $settings->support_phone);
         }
 
-        $detailInstruction = "\nQuando a pergunta for ampla e o contexto trouxer múltiplos tipos, modalidades ou cenários distintos para o assunto, liste brevemente as opções disponíveis no contexto e pergunte qual delas o usuário deseja antes de detalhar o passo a passo. Quando o caso já estiver especificado (ou houver apenas um procedimento aplicável), forneça respostas completas e detalhadas, explicando todos os passos, caminhos de menu, campos, pré-requisitos e observações relevantes presentes no contexto (sem omitir etapas importantes).";
-        $imageInstruction = "\nIMPORTANTE: Quando o contexto contiver imagens em Markdown (![descrição](url)), inclua-as na sua resposta usando exatamente a mesma URL para ilustrar os passos ou telas. Nunca invente URLs de imagens que não estejam no contexto.";
+        $detailInstruction = "\nQuando a pergunta for ampla e o contexto trouxer múltiplos tipos, modalidades ou cenários distintos para o assunto, liste brevemente as opções disponíveis no contexto e pergunte qual delas o usuário deseja antes de detalhar o passo a passo. Quando o caso já estiver especificado (ou houver apenas um procedimento aplicável), forneça um passo a passo completo e bem detalhado, explicando todas as etapas em ordem, caminhos de menu, botões, campos, pré-requisitos e observações relevantes presentes no contexto (sem omitir etapas importantes).";
+        $imageInstruction = "\nNão inclua imagens, capturas de tela ou links de imagens na resposta; entregue apenas o passo a passo em texto bem detalhado.";
 
         return $base.$langInstruction.$supportInfo.$detailInstruction.$imageInstruction."\n\n=== CONTEXTO DA BASE DE CONHECIMENTO ===\n".$context."\n=== FIM DO CONTEXTO ===";
     }
