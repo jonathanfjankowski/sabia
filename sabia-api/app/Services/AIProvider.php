@@ -98,15 +98,25 @@ class AIProvider
         }
 
         $full = '';
+        $inThought = false;
+        $thoughtBuffer = '';
         $psrBody = $response->toPsrResponse()->getBody();
         foreach ($this->parseSseStream($psrBody) as $json) {
             $delta = $json['choices'][0]['delta']['content']
                 ?? $json['choices'][0]['message']['content']
                 ?? null;
             if ($delta !== null) {
-                $full .= $delta;
-                yield $delta;
+                $clean = $this->stripThinkingStream($delta, $inThought, $thoughtBuffer);
+                if ($clean !== '') {
+                    $full .= $clean;
+                    yield $clean;
+                }
             }
+        }
+
+        if (! $inThought && $thoughtBuffer !== '') {
+            $full .= $thoughtBuffer;
+            yield $thoughtBuffer;
         }
 
         // Nada yielded: ou o proxy ignorou stream:true (JSON puro) ou o modelo
@@ -120,9 +130,12 @@ class AIProvider
                 ?? null;
 
             if (is_string($content) && $content !== '') {
-                yield $content;
+                $clean = trim((string) preg_replace('/<(thought|think)>.*?<\/\1>/is', '', $content));
+                if ($clean !== '') {
+                    yield $clean;
 
-                return;
+                    return;
+                }
             }
 
             app(SystemLogService::class)->log(
@@ -203,6 +216,76 @@ class AIProvider
         }
 
         return $out;
+    }
+
+    /**
+     * Remove blocos <thought>...</thought> e <think>...</think> em tempo real
+     * durante o stream SSE, tratando tags divididas entre chunks.
+     */
+    private function stripThinkingStream(string $delta, bool &$inThought, string &$buffer): string
+    {
+        $buffer .= $delta;
+        $output = '';
+
+        while ($buffer !== '') {
+            if ($inThought) {
+                $endThought = stripos($buffer, '</thought>');
+                $endThink = stripos($buffer, '</think>');
+                $endPos = null;
+                $tagLen = 0;
+
+                if ($endThought !== false && ($endThink === false || $endThought <= $endThink)) {
+                    $endPos = $endThought;
+                    $tagLen = 10;
+                } elseif ($endThink !== false) {
+                    $endPos = $endThink;
+                    $tagLen = 8;
+                }
+
+                if ($endPos !== null) {
+                    $buffer = ltrim(substr($buffer, $endPos + $tagLen), "\r\n");
+                    $inThought = false;
+                    continue;
+                }
+
+                if (strlen($buffer) > 10) {
+                    $buffer = substr($buffer, -10);
+                }
+                break;
+            }
+
+            $startThought = stripos($buffer, '<thought>');
+            $startThink = stripos($buffer, '<think>');
+            $startPos = null;
+            $tagLen = 0;
+
+            if ($startThought !== false && ($startThink === false || $startThought <= $startThink)) {
+                $startPos = $startThought;
+                $tagLen = 9;
+            } elseif ($startThink !== false) {
+                $startPos = $startThink;
+                $tagLen = 7;
+            }
+
+            if ($startPos !== null) {
+                $output .= substr($buffer, 0, $startPos);
+                $buffer = substr($buffer, $startPos + $tagLen);
+                $inThought = true;
+                continue;
+            }
+
+            $lastLt = strrpos($buffer, '<');
+            if ($lastLt !== false && (strlen($buffer) - $lastLt) < 10) {
+                $output .= substr($buffer, 0, $lastLt);
+                $buffer = substr($buffer, $lastLt);
+            } else {
+                $output .= $buffer;
+                $buffer = '';
+            }
+            break;
+        }
+
+        return $output;
     }
 
     private function http()
