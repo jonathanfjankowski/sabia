@@ -64,7 +64,7 @@ class AIProvider
 
             $response = $this->http()
                 ->withOptions(['stream' => true])
-                ->timeout(120)
+                ->timeout(35)
                 ->post($endpoint, $body);
         } catch (ConnectionException $e) {
             // Sem este catch a exceção estoura DEPOIS do 1º evento do SSE:
@@ -88,7 +88,11 @@ class AIProvider
                 "Provider returned {$response->status()}",
                 ['body' => substr($body, 0, 1000)]
             );
-            yield "[erro: provedor IA retornou {$response->status()}]";
+            if ($response->status() === 429) {
+                yield 'Limite de requisições da IA atingido no momento. Tente novamente em alguns segundos.';
+            } else {
+                yield "[erro: provedor IA retornou {$response->status()}]";
+            }
 
             return;
         }

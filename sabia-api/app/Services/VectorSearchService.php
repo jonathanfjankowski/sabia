@@ -55,46 +55,80 @@ class VectorSearchService
             $codes = array_values(array_unique($codeMatches[0] ?? []));
             $codeBoostSql = '0';
             $codeBindings = [];
+            $codeUnionSql = '';
+            $codeUnionBindings = [];
 
             if ($codes !== []) {
                 $codeRegex = '\m('.implode('|', $codes).')\M';
-                $codeBoostSql = '(CASE WHEN a.title ~* ? THEN 0.35 ELSE 0 END + CASE WHEN ac.content ~* ? THEN 0.15 ELSE 0 END)';
+                $codeBoostSql = '(CASE WHEN c.title ~* ? THEN 0.35 ELSE 0 END + CASE WHEN c.content ~* ? THEN 0.15 ELSE 0 END)';
                 $codeBindings = [$codeRegex, $codeRegex];
+                $codeUnionSql = <<<SQL
+                    UNION
+                    (
+                        SELECT
+                            ac.id,
+                            ac.content,
+                            ac.article_id,
+                            a.title,
+                            (1 - (ac.embedding <=> ?::vector)) AS similarity
+                        FROM article_chunks ac
+                        JOIN articles a ON a.id = ac.article_id
+                        WHERE a.status = 'active'
+                          {$accessFilter}
+                          AND a.title ~* ?
+                        LIMIT 20
+                    )
+                SQL;
+                $codeUnionBindings = [$vector, $codeRegex];
             }
 
             $isErrorQuery = $codes !== [] || (bool) preg_match('/\b(rejei\w*|erro\w*|falha\w*|bloque\w*|inval\w*|invál\w*)\b/iu', $cleanQuery);
             $intentAdjustSql = $isErrorQuery
                 ? '0'
-                : "(CASE WHEN a.title ~* '^\\d+\\s*[-–]\\s*rejei' THEN -0.08 ELSE 0 END)";
+                : "(CASE WHEN c.title ~* '^\\d+\\s*[-–]\\s*rejei' THEN -0.08 ELSE 0 END)";
 
             $expandedTerms = $this->expandQueryTerms($cleanQuery);
 
             $sql = <<<SQL
-                SELECT
-                    ac.id,
-                    ac.content,
-                    ac.article_id,
-                    a.title,
-                    (1 - (ac.embedding <=> ?::vector)) AS similarity,
+                WITH candidates AS (
                     (
-                        0.70 * (1 - (ac.embedding <=> ?::vector))
+                        SELECT
+                            ac.id,
+                            ac.content,
+                            ac.article_id,
+                            a.title,
+                            (1 - (ac.embedding <=> ?::vector)) AS similarity
+                        FROM article_chunks ac
+                        JOIN articles a ON a.id = ac.article_id
+                        WHERE a.status = 'active'
+                          {$accessFilter}
+                        ORDER BY ac.embedding <=> ?::vector
+                        LIMIT 60
+                    )
+                    {$codeUnionSql}
+                )
+                SELECT
+                    c.id,
+                    c.content,
+                    c.article_id,
+                    c.title,
+                    c.similarity,
+                    (
+                        0.70 * c.similarity
                         + 0.30 * COALESCE(ts_rank(
-                            setweight(to_tsvector('portuguese', coalesce(a.title, '')), 'A')
-                            || setweight(to_tsvector('portuguese', coalesce(ac.content, '')), 'B'),
+                            setweight(to_tsvector('portuguese', coalesce(c.title, '')), 'A')
+                            || setweight(to_tsvector('portuguese', coalesce(c.content, '')), 'B'),
                             NULLIF(replace(plainto_tsquery('portuguese', ?)::text, ' & ', ' | '), '')::tsquery,
                             32
                         ), 0)
                         + {$codeBoostSql}
                         + {$intentAdjustSql}
                     ) AS hybrid_score
-                FROM article_chunks ac
-                JOIN articles a ON a.id = ac.article_id
-                WHERE a.status = 'active'
-                  {$accessFilter}
+                FROM candidates c
                 ORDER BY hybrid_score DESC
                 LIMIT ?
             SQL;
-            $bindings = array_merge([$vector, $vector, $expandedTerms], $codeBindings, [$topN]);
+            $bindings = array_merge([$vector, $vector], $codeUnionBindings, [$expandedTerms], $codeBindings, [$topN]);
         } else {
             $sql = <<<SQL
                 SELECT
