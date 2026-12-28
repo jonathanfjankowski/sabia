@@ -1,5 +1,5 @@
 # Multi-stage build for Laravel API
-FROM php:8.3-fpm AS base
+FROM php:8.6-fpm AS base
 
 # Install system dependencies
 RUN apt-get update && apt-get install -y \
