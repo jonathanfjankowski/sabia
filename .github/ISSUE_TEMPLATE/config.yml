@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: "Discussões"
+    url: "https://github.com/jonathanfjankowski/sabia/discussions"
+    about: "Perguntas, ideias e ajuda de configuração"
+  - name: "Política de segurança"
+    url: "https://github.com/jonathanfjankowski/sabia/blob/main/SECURITY.md"
+    about: "Como reportar vulnerabilidades de forma privada (não abra issue pública)"

@@ -1,0 +1,29 @@
+name: "✨ Feature request"
+description: "Sugira uma nova funcionalidade ou melhoria"
+title: "feat: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: "Qual problema isso resolve?"
+      description: "Descreva a dor atual que motiva a sugestão."
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: "Proposta"
+      description: "Como você imagina a solução (comportamento, telas/endpoints, configurações)."
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: "Alternativas consideradas (opcional)"
+  - type: textarea
+    id: scope
+    attributes:
+      label: "Escopo estimado (opcional)"
+      description: "Quem é afetado: API, frontend, widget, sidecar, docs?"
+      placeholder: "Ex.: só frontend; backend + widget; config nova via Admin → Settings"

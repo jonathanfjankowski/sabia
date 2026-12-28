@@ -1,0 +1,52 @@
+version: 2
+updates:
+  # Backend Laravel (Composer)
+  - package-ecosystem: "composer"
+    directory: "/sabia-api"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+
+  # Frontend React/Vite
+  - package-ecosystem: "npm"
+    directory: "/sabia-frontend"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+
+  # Widget embedável (Vite lib mode)
+  - package-ecosystem: "npm"
+    directory: "/sabia-widget"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+
+  # Build de assets da API (Laravel Vite)
+  - package-ecosystem: "npm"
+    directory: "/sabia-api"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+
+  # Imagens Docker
+  - package-ecosystem: "docker"
+    directory: "/sabia-api"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+  - package-ecosystem: "docker"
+    directory: "/sabia-frontend"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+
+  # Actions do GitHub
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"

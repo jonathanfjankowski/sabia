@@ -1,0 +1,159 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PHP_VERSION: "8.3"
+  NODE_VERSION: "22"
+
+jobs:
+  backend-tests:
+    name: Backend — testes (PHPUnit)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: sabia_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DB_CONNECTION: pgsql
+      DB_HOST: 127.0.0.1
+      DB_PORT: "5432"
+      DB_DATABASE: sabia_test
+      DB_USERNAME: postgres
+      DB_PASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ env.PHP_VERSION }}
+          extensions: pdo_pgsql, pgsql, zip, bcmath
+          coverage: none
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist --optimize-autoloader
+        working-directory: ./sabia-api
+
+      - name: Prepare environment
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+        working-directory: ./sabia-api
+
+      # RefreshDatabase roda migrate:fresh nos testes que usam a trait;
+      # este migrate garante o schema também para os que não usam.
+      - name: Migrate test database
+        run: php artisan migrate --force --env=testing
+        working-directory: ./sabia-api
+
+      - name: Run tests
+        run: php artisan test --env=testing
+        working-directory: ./sabia-api
+
+  backend-lint:
+    name: Backend — Pint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ env.PHP_VERSION }}
+          coverage: none
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist
+        working-directory: ./sabia-api
+
+      - name: Run Pint (check)
+        run: ./vendor/bin/pint --test
+        working-directory: ./sabia-api
+
+  frontend:
+    name: Frontend — lint, build e testes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: sabia-frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+        working-directory: ./sabia-frontend
+
+      - name: Lint (oxlint)
+        run: npm run lint
+        working-directory: ./sabia-frontend
+
+      - name: Build (tsc + vite)
+        run: npm run build
+        working-directory: ./sabia-frontend
+
+      - name: Unit tests (Vitest)
+        run: npm run test
+        working-directory: ./sabia-frontend
+
+  widget:
+    name: Widget — build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: sabia-widget/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+        working-directory: ./sabia-widget
+
+      - name: Build (UMD + ES)
+        run: npm run build
+        working-directory: ./sabia-widget
+
+  embedding-sidecar:
+    name: Embedding sidecar — sintaxe Python
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # requirements inclui torch (CPU): pesado demais para validar imports.
+      # Aqui validamos apenas a sintaxe; o build real roda no Docker.
+      - name: Compile check
+        run: python -m py_compile embedding-sidecar/main.py

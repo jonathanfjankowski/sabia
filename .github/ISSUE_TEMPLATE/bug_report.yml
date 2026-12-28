@@ -1,0 +1,50 @@
+name: "🐛 Bug report"
+description: "Reporte um comportamento incorreto ou erro"
+title: "bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Obrigado por reportar! Preencha os campos abaixo.
+        **Vulnerabilidades de segurança não devem ser reportadas aqui** — veja [SECURITY.md](../../SECURITY.md).
+  - type: textarea
+    id: what
+    attributes:
+      label: "O que aconteceu?"
+      description: "Descreva o comportamento atual (inclua mensagens de erro, se houver)."
+      placeholder: "Ao clicar em X, recebo erro Y..."
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: "Comportamento esperado"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: "Passos para reproduzir"
+      description: "Passos numerados e objetivos."
+      placeholder: |
+        1. ...
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: env
+    attributes:
+      label: "Ambiente"
+      description: "Versões e como você subiu o projeto."
+      placeholder: |
+        - PHP: 8.3.x / Node: 22.x / SO:
+        - Commit ou versão:
+        - Subiu via: docker compose dev / manual
+      render: text
+  - type: textarea
+    id: logs
+    attributes:
+      label: "Logs / evidências (opcional)"
+      description: "Remova qualquer segredo (tokens, senhas) antes de colar."
+      render: text
